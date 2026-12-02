@@ -1,0 +1,149 @@
+"""Pull an Azure DevOps Server pull request: details, changed files and comments.
+
+Usage:
+    python pr_pull.py <PR URL or PR number> [-o OUTDIR] [--keep-history] [--api-version 5.0]
+    python pr_pull.py --set-pat        # first-time setup, or replace the saved PAT
+    python pr_pull.py --add-repo NAME <repo or PR URL>   # save a repo, make it the default
+    python pr_pull.py 123 --repo NAME  # bare number against a saved repo
+    python pr_pull.py --list-repos
+    python pr_pull.py 123 --analysis      # include static analysis findings from the pipeline
+    python pr_pull.py 123 --analysis-info # list what the pipeline publishes, then exit
+    python pr_pull.py 123 --serve         # local web UI: browse, comment, post, then quit
+    python pr_pull.py 123 --versions   # also the original, each iteration, and diffs
+    python pr_pull.py 123 --html       # as --versions, plus review.html viewer
+    python pr_pull.py 123 --post drafts.json   # post replies/comments drafted in the viewer
+
+A full PR URL always works for any repo. A bare number uses the default saved
+repo (nothing is built in, save one with --add-repo). The PAT needs the Code (Read) scope.
+It is taken from the ADO_PAT environment variable, else from the saved copy
+(one per server, in a file only you can read), else prompted for. If the
+server rejects it (expired or revoked) you are prompted for a new one and
+it is saved. Standard library only.
+"""
+import argparse
+import re
+import urllib.parse
+from datetime import datetime
+from pathlib import Path
+
+from . import __date__, __version__
+from .analysis import DEFAULT_ARTIFACT_RE, info
+from .insight import with_local
+from .api import Api, parse_target
+from .config import add_repo, load_repos, obtain_pat, repo_url_for
+from .post import post_main
+from .pull import pull
+from .server import serve
+from .viewer import write_html
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("pr", nargs="?", help="pull request URL, or just the number")
+    ap.add_argument("--add-repo", nargs=2, metavar=("NAME", "URL"),
+                    help="save a repo under a short name and make it the default")
+    ap.add_argument("--repo", metavar="NAME",
+                    help="saved repo to use when giving a bare PR number")
+    ap.add_argument("--list-repos", action="store_true", help="show saved repos")
+    ap.add_argument("--set-pat", action="store_true",
+                    help="enter and save a PAT (first-time setup or replacement)")
+    ap.add_argument("-o", "--out", help="output directory (default pr-<id>)")
+    ap.add_argument("--post", metavar="FILE",
+                    help="post the replies, comments and status changes in a drafts file "
+                         "exported from review.html (asks for confirmation first)")
+    ap.add_argument("--set-write-pat", action="store_true",
+                    help="enter and save the Code (Read & write) PAT used by --post")
+    ap.add_argument("--serve", action="store_true",
+                    help="start a local web page (127.0.0.1) to browse the PR, draft comments "
+                         "and post them upstream; stop with Ctrl+C or Quit in the page")
+    ap.add_argument("--port", type=int, default=8765,
+                    help="port for --serve (default 8765, next free one if busy)")
+    ap.add_argument("--no-open", action="store_true",
+                    help="with --serve, do not open the browser automatically")
+    ap.add_argument("--analysis", action="store_true",
+                    help="read static analysis findings from the PR's pipeline runs (build "
+                         "warnings and report artifacts); now the default, needs Build (Read)")
+    ap.add_argument("--no-analysis", action="store_true",
+                    help="skip static analysis findings")
+    ap.add_argument("--version", action="version",
+                    version=f"ado_pr_pull {__version__} ({__date__})")
+    ap.add_argument("--analysis-step", metavar="REGEX",
+                    help="only build warnings from pipeline steps whose name matches")
+    ap.add_argument("--analysis-artifact", metavar="REGEX", default=DEFAULT_ARTIFACT_RE,
+                    help="download build artifacts whose name matches (default: "
+                         "analysis/lint/sarif/cppcheck/misra... names)")
+    ap.add_argument("--analysis-info", action="store_true",
+                    help="list what the PR's pipeline runs publish (steps with warnings, "
+                         "artifacts), then exit")
+    ap.add_argument("--html", action="store_true",
+                    help="also write review.html, an offline viewer for diffs between "
+                         "versions with comments in place (implies --versions)")
+    ap.add_argument("--versions", action="store_true",
+                    help="also save the original files, each iteration's changed files, "
+                         "and diffs between steps (more API calls)")
+    ap.add_argument("--keep-history", action="store_true",
+                    help="write each run to <outdir>/<timestamp>/ instead of "
+                         "replacing the previous snapshot")
+    ap.add_argument("--api-version", default="5.0",
+                    help="5.0/5.1 for Server 2019, 6.0 for 2020, 7.0 for 2022+")
+    args = ap.parse_args()
+
+    if args.add_repo:
+        add_repo(*args.add_repo)
+    if args.list_repos:
+        cfg = load_repos()
+        for name, url in cfg["repos"].items():
+            print(f"{'*' if name == cfg['default'] else ' '} {name}: {url}")
+        if not cfg["repos"]:
+            print("No saved repos. Add one with --add-repo NAME <repo or PR URL>.")
+        return
+
+    base = repo_url_for(args.repo)
+    if not args.pr:
+        if not base:
+            if args.set_pat or args.set_write_pat:
+                ap.error("no repo saved to take the server from: give a PR or repo URL as well, "
+                         "or use --add-repo NAME <URL> first")
+            ap.error("give a pull request URL or number, or save a repo with --add-repo NAME <URL>")
+        host = urllib.parse.urlparse(base).netloc
+        if args.set_pat:
+            obtain_pat(host, "ADO_PAT", f"Personal access token for {host}", True)
+        if args.set_write_pat:
+            obtain_pat(host + "#write", "ADO_PAT_WRITE", f"Write token for {host}", True)
+        if not (args.set_pat or args.set_write_pat or args.add_repo):
+            ap.error("give a pull request URL or number, or use --set-pat")
+        return
+
+    print(f"ado_pr_pull {__version__} ({__date__})")
+    collection, project, repo, pr_id = parse_target(args.pr, base)
+    host = urllib.parse.urlparse(collection).netloc
+    if args.post:
+        post_main(args, collection, project, repo, pr_id, host)
+        return
+    pat, source = obtain_pat(host, "ADO_PAT", f"Personal access token for {host}", args.set_pat)
+    api = Api(collection, project, repo, pat, args.api_version, host, source)
+
+    if args.analysis_info:
+        info(api, api.json(f"pullRequests/{pr_id}"), pr_id,
+             api.json(f"pullRequests/{pr_id}/iterations")["value"])
+        return
+
+    analysis = None
+    if not args.no_analysis:
+        try:
+            analysis = {"step": re.compile(args.analysis_step) if args.analysis_step else None,
+                        "artifact": re.compile(args.analysis_artifact), "cache": {}}
+        except re.error as e:
+            ap.error(f"bad regular expression: {e}")
+
+    out = Path(args.out or f"pr-{pr_id}")
+    if args.keep_history:
+        out = out / datetime.now().strftime("%Y%m%d-%H%M%S")
+    bundle = pull(api, pr_id, out, args.versions or args.html or args.serve, analysis)
+    if args.html:
+        write_html(out, bundle["pr"], bundle["iterations"], bundle["entries"],
+                   bundle["history"], bundle["views"], f"{project}/{repo}",
+                   with_local(bundle.get("analysis"), bundle.get("local")), bundle.get("stats"))
+    if args.serve:
+        serve(api, collection, project, repo, pr_id, args.api_version, host, out, bundle,
+              args.port, not args.no_open, analysis)

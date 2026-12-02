@@ -1,0 +1,326 @@
+"""Checks run by this tool itself, plus churn, git history and complexity figures.
+
+Everything here is original code using only the standard library. cppcheck (GPL) is only
+ever run as a separate program if it is installed, never bundled."""
+import ast
+import difflib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from .progress import track
+from .analysis import finding, parse_cppcheck_xml
+
+MAX_LINES = 20000
+C_EXT = (".c", ".h", ".cc", ".cpp", ".hpp")
+BANNED = re.compile(r"\b(strcpy|strcat|sprintf|vsprintf|gets|atoi|atol|atof|strtok)\s*\(")
+TODO = re.compile(r"\b(TODO|FIXME|XXX|HACK)\b")
+BARE_EXCEPT = re.compile(r"^\s*except\s*:")
+
+
+def text_at(history, path, iteration):
+    """Text of `path` at an iteration (0 = original), or None if absent or binary."""
+    data = None
+    for i, d in history.get(path, []):
+        if i <= iteration:
+            data = d
+    if data is None or b"\0" in data:
+        return None
+    return data.decode("utf-8", "replace")
+
+
+def _lines(text):
+    if text is None:
+        return []
+    lines = text.replace("\r\n", "\n").split("\n")
+    return lines[:-1] if lines and lines[-1] == "" else lines
+
+
+def _norm(lines):
+    return [" ".join(x.split()) for x in lines]
+
+
+def _ops(a, b):
+    if len(a) > MAX_LINES or len(b) > MAX_LINES:
+        return []
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+
+
+def added_lines(old, new):
+    """1-based numbers of lines in `new` that are not in `old`, ignoring whitespace."""
+    a, b = _norm(_lines(old)), _norm(_lines(new))
+    out = set()
+    for tag, _i1, _i2, j1, j2 in _ops(a, b):
+        if tag in ("insert", "replace"):
+            out.update(range(j1 + 1, j2 + 1))
+    return out
+
+
+def _counts(old, new, norm):
+    a, b = _lines(old), _lines(new)
+    if norm:
+        a, b = _norm(a), _norm(b)
+    add = dele = 0
+    for tag, i1, i2, j1, j2 in _ops(a, b):
+        if tag != "equal":
+            dele += i2 - i1
+            add += j2 - j1
+    return add, dele
+
+
+def churn(history, iterations):
+    """Lines added and removed per file for each iteration against the previous one."""
+    ids = [0] + [it["id"] for it in iterations]
+    out = {}
+    for path in history:
+        rows, prev = [], None
+        for n, i in enumerate(ids):
+            cur = text_at(history, path, i)
+            if n:
+                add, dele = _counts(prev, cur, True)
+                radd, rdel = _counts(prev, cur, False)
+                rows.append({"i": i, "add": add, "del": dele,
+                             "ws": max(0, radd - add) + max(0, rdel - dele)})
+            prev = cur
+        base, last = text_at(history, path, 0), text_at(history, path, ids[-1])
+        add, dele = _counts(base, last, True)
+        rework = sum(r["add"] + r["del"] for r in rows[1:])
+        out[path] = {"iters": rows, "add": add, "del": dele, "rework": rework}
+    return out
+
+
+# ---- complexity (approximate) ----
+
+DECISION = re.compile(r"\b(?:if|for|while|case)\b|&&|\|\||\?")
+
+
+def _c_functions(text):
+    """(name, first line, line count, max nesting, decision points) for each C function."""
+    src = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    src = re.sub(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', '""', src)
+    src = re.sub(r"//[^\n]*", "", src)
+    out, depth, header, start, line, fn = [], 0, [], None, 1, None
+    for ch in src:
+        if ch == "\n":
+            line += 1
+        if depth == 0:
+            if ch == "{":
+                head = "".join(header)
+                m = re.search(r"(\w+)\s*\([^()]*\)\s*(?:\w+\s*)*$", head.strip(), re.S)
+                is_fn = m and not re.match(r"\s*(?:typedef|struct|union|enum)\b", head.strip()) \
+                    and m.group(1) not in ("if", "while", "for", "switch")
+                fn = {"name": m.group(1), "line": line, "body": [], "max": 1} if is_fn else None
+                depth = 1
+                header = []
+            elif ch in ";}":
+                header = []
+            else:
+                header.append(ch)
+        else:
+            if fn is not None:
+                fn["body"].append(ch)
+            if ch == "{":
+                depth += 1
+                if fn is not None:
+                    fn["max"] = max(fn["max"], depth)
+            elif ch == "}":
+                depth -= 1
+                if depth == 0 and fn is not None:
+                    body = "".join(fn["body"])
+                    out.append((fn["name"], fn["line"], line - fn["line"] + 1, fn["max"] - 1,
+                                1 + len(DECISION.findall(body))))
+                    fn = None
+    return out
+
+
+def _py_functions(text):
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return []
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            cc, depth = 1, 0
+
+            def walk(n, d):
+                nonlocal cc, depth
+                for c in ast.iter_child_nodes(n):
+                    nest = isinstance(c, (ast.If, ast.For, ast.While, ast.Try, ast.With))
+                    if isinstance(c, (ast.If, ast.For, ast.While, ast.ExceptHandler, ast.IfExp)):
+                        cc += 1
+                    if isinstance(c, ast.BoolOp):
+                        cc += len(c.values) - 1
+                    depth = max(depth, d + nest)
+                    walk(c, d + nest)
+            walk(node, 0)
+            out.append((node.name, node.lineno, (node.end_lineno or node.lineno) - node.lineno + 1,
+                        depth, cc))
+    return out
+
+
+def _functions(path, text):
+    if text is None:
+        return []
+    low = path.lower()
+    if low.endswith(C_EXT):
+        return _c_functions(text.replace("\r\n", "\n"))
+    if low.endswith(".py"):
+        return _py_functions(text)
+    return []
+
+
+def complexity(history, latest):
+    """Function counts and the most complex functions per file, latest against the original."""
+    out = {}
+    for path in history:
+        now, base = _functions(path, text_at(history, path, latest)), \
+            _functions(path, text_at(history, path, 0))
+        if not now and not base:
+            continue
+        old = {f[0]: f for f in base}
+        top = sorted(now, key=lambda f: -f[4])[:5]
+        out[path] = {"functions": len(now), "was": len(base),
+                     "maxLen": max((f[2] for f in now), default=0),
+                     "maxCc": max((f[4] for f in now), default=0),
+                     "top": [{"name": f[0], "line": f[1], "len": f[2], "depth": f[3], "cc": f[4],
+                              "was": old[f[0]][4] if f[0] in old else None} for f in top]}
+    return out
+
+
+# ---- checks ----
+
+def _builtin(path, text, added, iteration):
+    low = path.lower()
+    found = []
+
+    def add(line, sev, rule, msg):
+        found.append(finding(raw=path, path=path, line=line, sev=sev, rule=rule, msg=msg,
+                             src="built-in checks", tool="ado_pr_pull", build="local",
+                             iter=iteration, local=True, status="new"))
+
+    for n, line in enumerate(_lines(text), start=1):
+        if n not in added:
+            continue
+        stripped = line.lstrip()
+        if "\t" in line and not low.endswith((".mk", "makefile")):
+            add(n, "note", "LOCAL-TAB", "Tab character")
+        if line != line.rstrip():
+            add(n, "note", "LOCAL-TRAILING-WS", "Trailing whitespace")
+        if len(line.expandtabs(4)) > 120:
+            add(n, "note", "LOCAL-LONG-LINE", "Line is longer than 120 characters")
+        if TODO.search(line):
+            add(n, "note", "LOCAL-TODO", "TODO/FIXME marker added")
+        if low.endswith(C_EXT) and not stripped.startswith(("//", "/*", "*")):
+            m = BANNED.search(line)
+            if m:
+                add(n, "warning", "LOCAL-BANNED-FUNC", f"{m.group(1)}() is unsafe or unchecked")
+        if low.endswith(".py") and BARE_EXCEPT.match(line):
+            add(n, "warning", "LOCAL-PY-BARE-EXCEPT", "Bare except hides errors")
+    if low.endswith(".py"):
+        try:
+            ast.parse(text)
+        except SyntaxError as e:
+            add(e.lineno or 1, "error", "LOCAL-PY-SYNTAX", f"Syntax error: {e.msg}")
+    return found
+
+
+def local_findings(history, iterations):
+    out = []
+    for it in iterations:
+        for path in history:
+            text = text_at(history, path, it["id"])
+            if text is None:
+                continue
+            added = added_lines(text_at(history, path, 0), text)
+            out += _builtin(path, text, added, it["id"])
+    return out
+
+
+def cppcheck_findings(history, latest):
+    """Run cppcheck, if installed, on the latest version of the changed C files."""
+    exe = shutil.which("cppcheck")
+    if not exe:
+        print("  cppcheck not found on PATH, skipped", file=sys.stderr)
+        return []
+    found = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root, rel = Path(tmp), []
+        for path in history:
+            text = text_at(history, path, latest)
+            if text is None or not path.lower().endswith((".c", ".cc", ".cpp")):
+                continue
+            dest = root / path.lstrip("/")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(text.encode("utf-8"))
+            rel.append(dest)
+        if not rel:
+            return []
+        try:
+            r = subprocess.run([exe, "--xml", "--xml-version=2", "-q",
+                                "--enable=warning,style,portability", "--inline-suppr", *map(str, rel)],
+                               capture_output=True, text=True, timeout=600, check=False)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"  cppcheck failed: {e}", file=sys.stderr)
+            return []
+        for f in parse_cppcheck_xml(r.stderr, "cppcheck run by ado_pr_pull"):
+            raw = Path(f["raw"])
+            try:
+                path = "/" + raw.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            if path not in history or not f["line"]:
+                continue
+            added = added_lines(text_at(history, path, 0), text_at(history, path, latest))
+            f.update(path=path, build="local", iter=latest, local=True,
+                     status="new" if f["line"] in added else "unchanged")
+            found.append(f)
+    return found
+
+
+def git_history(api, paths, branch, days=90, cap=40):
+    """Commits and distinct authors per file on the target branch over the last `days`."""
+    since = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%dT00:00:00Z")
+    out = {}
+    for path in track(sorted(paths)[:cap], "File history"):
+        try:
+            doc = api.json("commits", **{
+                "searchCriteria.itemPath": path, "searchCriteria.itemVersion.version": branch,
+                "searchCriteria.itemVersion.versionType": "branch",
+                "searchCriteria.fromDate": since, "searchCriteria.$top": 200})
+        except SystemExit as e:
+            print(f"  git history unavailable ({e}), skipped", file=sys.stderr)
+            return None
+        commits = doc.get("value", [])
+        out[path] = {"commits": len(commits),
+                     "authors": len({(c.get("author") or {}).get("name") for c in commits}),
+                     "last": ((commits[0].get("author") or {}).get("date", "")[:10]) if commits else "",
+                     "log": [{"id": c["commitId"], "a": (c.get("author") or {}).get("name", ""),
+                              "d": (c.get("author") or {}).get("date", "")[:10],
+                              "m": (c.get("comment") or "").split("\n")[0][:160]}
+                             for c in commits[:30] if c.get("commitId")]}
+    web = api.root[:-len("/_apis")] + "/_git/" + api.base.rsplit("/", 1)[1]
+    return {"days": days, "branch": branch, "web": web, "files": out}
+
+
+def stats(api, pr, history, iterations):
+    from .report import short_ref
+    latest = iterations[-1]["id"]
+    return {"churn": churn(history, iterations), "complexity": complexity(history, latest),
+            "git": git_history(api, history, short_ref(pr["targetRefName"]))}
+
+
+def own_findings(history, iterations):
+    return local_findings(history, iterations) + cppcheck_findings(history, iterations[-1]["id"])
+
+
+def with_local(analysis, local):
+    """Pipeline findings plus this tool's own, as a new dict (None if there are neither)."""
+    if not local:
+        return analysis
+    base = analysis or {"builds": [], "findings": []}
+    return {**base, "findings": base["findings"] + local}
