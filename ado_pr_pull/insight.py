@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .progress import track
@@ -289,7 +289,7 @@ def cppcheck_findings(history, latest):
 
 def git_history(api, paths, branch, days=90, cap=40):
     """Commits and distinct authors per file on the target branch over the last `days`."""
-    since = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%dT00:00:00Z")
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT00:00:00Z")
     out = {}
     for path in track(sorted(paths)[:cap], "File history"):
         try:

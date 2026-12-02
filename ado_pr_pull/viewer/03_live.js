@@ -1,0 +1,66 @@
+/* ---------- live mode (python pr_pull.py N --serve) ---------- */
+function flash(text,err){
+ const m=$('#msg');m.textContent=text;m.className=err?'err':'ok';m.style.display='block';
+ clearTimeout(flash.t);flash.t=setTimeout(()=>{m.style.display='none'},10000);
+}
+async function call(path,body){
+ let r;
+ try{r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Token':D.live.token},body:JSON.stringify(body||{})})}
+ catch(e){throw new Error('The local server is not running any more.')}
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+ return j;
+}
+function describe(d){
+ if(d.kind==='reply'){const t=D.threads.find(x=>x.id===d.threadId);return 'Reply to thread #'+d.threadId+(t?' on '+t.path+(t.line?' line '+t.line:''):'')+(d.status?', set status: '+d.status:'')}
+ return d.path?'New comment on '+d.path+(d.line?' line '+d.line+(d.endLine?'-'+d.endLine:''):' (whole file)')+' ('+itLabel(d.iter)+')':'New general comment on the PR';
+}
+function fillSelects(){
+ if($('#cat')){const n=new Map();D.analysis.findings.forEach(f=>n.set(cat(f),(n.get(cat(f))||0)+1));if(!n.has(st.anf.cat))st.anf.cat='all';$('#cat').replaceChildren(el('option',{value:'all'},'All categories'),...[...n].sort().map(([c,k])=>el('option',{value:c},c+' ('+k+')')))}
+ const opts=withBase=>[...(withBase?[0]:[]),...D.iterations.map(i=>i.id)].map(i=>el('option',{value:String(i)},itLabel(i)));
+ $('#from').replaceChildren(...opts(true));$('#to').replaceChildren(...opts(false));
+}
+function setData(nd){
+ const wasLatest=st.to===latestId();
+ D=nd;prepAnalysis();
+ if(wasLatest||!D.iterations.some(i=>i.id===st.to))st.to=latestId();
+ if(st.from!==0&&!D.iterations.some(i=>i.id===st.from))st.from=0;
+ if(st.file>=D.files.length)st.file=-1;
+ fillSelects();render();
+}
+async function quit(){
+ if(!confirm('Stop the local server? Unposted drafts stay saved in this browser.'))return;
+ try{await call('/api/quit')}catch(e){}
+ document.body.replaceChildren(el('p',{style:'padding:20px'},'Server stopped. You can close this tab.'));
+}
+async function refreshNow(){
+ try{setData(await call('/api/refresh'));flash('Refreshed from the server.')}catch(e){flash(e.message,true)}
+}
+function livePanel(m){
+ if(!D.live.hasWriteToken){
+  const tok=el('input',{type:'password',placeholder:'Write token',style:'width:320px',autocomplete:'off'});
+  const rem=el('input',{type:'checkbox'});
+  m.append(el('div',{class:'ed'},el('p',{},'Posting needs a token with Code (Read & write). It is sent only to your own ADO server, via this local page.'),tok,' ',el('label',{},rem,' Remember on this computer'),' ',
+   el('button',{onclick:async()=>{try{await call('/api/token',{token:tok.value,remember:rem.checked});D.live.hasWriteToken=true;flash('Token accepted.');render()}catch(e){flash(e.message,true)}}},'Use token')));
+  return;
+ }
+ m.append(el('button',{onclick:()=>confirmPost(m)},'Review and post '+drafts.length+' to #'+D.pr.id),el('button',{onclick:()=>{D.live.hasWriteToken=false;render()}},'Use a different token'));
+}
+function confirmPost(m){
+ const box=el('div',{class:'draft'},el('b',{},'About to post to #'+D.pr.id+' ('+D.pr.repo+') as the owner of the write token:'),
+  el('ol',{},drafts.map(d=>el('li',{},describe(d),d.text?el('div',{class:'ct'},d.text):null))),
+  el('button',{onclick:doPost},'Post now'),el('button',{onclick:render},'Cancel'));
+ m.append(box);box.scrollIntoView();
+}
+async function doPost(){
+ const batch=drafts.slice();
+ try{
+  const r=await call('/api/post',{drafts:batch.map(({error,...d})=>d)});
+  const keep=[];
+  batch.forEach((d,i)=>{const x=r.results[i];if(x.ok)return;d.error=x.error;if(x.partial)d.text='';keep.push(d)});
+  drafts=keep;persist();
+  setData(r.data);
+  flash((batch.length-keep.length)+' posted'+(keep.length?', '+keep.length+' failed and kept in drafts':'.'),keep.length>0);
+ }catch(e){flash(e.message,true)}
+}
+

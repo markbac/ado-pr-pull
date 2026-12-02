@@ -1,0 +1,70 @@
+function diffView(f,a,b){
+ const ops=diff(lines(a),lines(b),st.ws);
+ const HA=hl(f.path,a),HB=hl(f.path,b);
+ const rows=st.split?pairs(ops):ops.map(o=>({l:o,r:o}));
+ const th=threadsFor(f.path).filter(t=>t.iter===st.to&&t.line);
+ const mine=drafts.filter(d=>d.kind==='new'&&d.path===f.path&&d.iter===st.to&&d.line);
+ const dEnd=d=>d.endLine||d.line;
+ const fnd=D.analysis&&st.an!=='off'?findingsFor(f.path,st.to).filter(sevOk):[];
+ const fHit=(r,fd)=>!!(r.r&&r.r.b===fd.line&&(st.an==='all'||r.r.t==='+'));
+ const numFor=(r,t)=>t.side==='left'?(r.l&&r.l.a):(r.r&&r.r.b);
+ const hits=(r,t)=>{const n=numFor(r,t);return n!=null&&n>=t.line&&n<=endOf(t)};
+ const changed=r=>st.split?r.l!==r.r:r.l.t!==' ';
+ if(!rows.some(changed))return el('p',{},'Only whitespace or line endings differ between these versions.');
+ const vis=new Uint8Array(rows.length);
+ rows.forEach((r,i)=>{if(st.full||changed(r)||th.some(t=>hits(r,t))||mine.some(d=>r.r&&r.r.b===dEnd(d))||fnd.some(fd=>fHit(r,fd)))for(let k=Math.max(0,i-3);k<=Math.min(rows.length-1,i+3);k++)vis[k]=1});
+ const span=st.split?4:3,tb=el('table',{class:'d'});let skip=0;
+ const flush=()=>{if(skip){tb.append(el('tr',{class:'sep'},el('td',{colspan:span},skip+' unchanged lines')));skip=0}};
+ const code=(o,cls,prefix)=>{
+  const td=el('td',{class:cls||''});if(prefix)td.append(prefix);
+  const line=o&&(o.src==='a'?HA:HB)&&(o.src==='a'?HA:HB)[o.x];
+  if(line)line.forEach(([c,t])=>td.append(c?el('span',{class:c},t):t));else if(o)td.append(o.s);
+  return td;
+ };
+ const newNum=(r)=>{
+  const num=r.r&&r.r.b;
+  const td=el('td',{class:'n'+(num!=null?' click':''),...(num!=null?{title:'Comment on this line'}:{})},num!=null?String(num):'');
+  if(num!=null)td.onclick=()=>{
+   if(td.parentNode._ed){td.parentNode._ed.remove();td.parentNode._ed=null;return}
+   const tr=td.parentNode;
+   const ed=el('tr',{},el('td',{colspan:span,class:'cm'},editor({placeholder:'Comment on line '+num+' of '+f.path,onAdd:text=>addDraft({kind:'new',path:f.path,line:num,endOffset:Math.max(2,(r.r.s||'').length+1),iter:st.to,tid:f.tid,text})})));
+   tr.after(ed);tr._ed=ed;
+  };
+  return td;
+ };
+ rows.forEach((r,i)=>{
+  if(!vis[i]){skip++;return}
+  flush();
+  let tr;
+  if(st.split){
+   const c=changed(r);
+   tr=el('tr',{},el('td',{class:'n'},r.l&&r.l.a!=null?String(r.l.a):''),code(r.l,c&&r.l?'del':''),newNum(r),code(r.r,c&&r.r?'add':''));
+  }else{
+   const o=r.l;
+   tr=el('tr',{class:o.t==='+'?'add':o.t==='-'?'del':''},el('td',{class:'n'},o.a!=null?String(o.a):''),newNum(r),code(o,'',o.t===' '?'  ':o.t+' '));
+  }
+  tb.append(tr);
+  const here=[...fnd.filter(fd=>fHit(r,fd)).map(fd=>findingBlock(fd)),...th.filter(t=>numFor(r,t)===endOf(t)).map(t=>commentBlock(t,true)),
+   ...mine.filter(d=>r.r&&r.r.b===dEnd(d)).map(d=>draftView(d,false))];
+  if(here.length)tb.append(el('tr',{},el('td',{colspan:span,class:'cm'},here)));
+ });
+ flush();
+ return tb;
+}
+function openFileEditor(f,slot){
+ const a=el('input',{type:'number',min:'1',style:'width:70px',placeholder:'line'});
+ const b=el('input',{type:'number',min:'1',style:'width:70px',placeholder:'to'});
+ const ed=editor({placeholder:'Comment on the whole file, or on the lines above',onAdd:t=>{
+  const l=parseInt(a.value,10)||null;let e=parseInt(b.value,10)||null;if(e&&(!l||e<=l))e=null;
+  const last=lines(contentAt(f,st.to))[(e||l||1)-1]||'';
+  addDraft({kind:'new',path:f.path,line:l,endLine:e,endOffset:Math.max(2,last.length+1),iter:st.to,tid:f.tid,text:t});
+ }});
+ slot.replaceChildren(el('div',{class:'ed'},'Lines (blank for the whole file): ',a,' to ',b,' in '+itLabel(st.to)+' ',ed));
+}
+function jump(t){
+ const i=D.iterations.findIndex(x=>x.id===t.iter);
+ st.to=t.iter;st.from=i>0?D.iterations[i-1].id:0;
+ render();
+ const n=document.getElementById('t-'+t.id);
+ if(n){n.scrollIntoView({block:'center'});n.classList.add('flash')}
+}

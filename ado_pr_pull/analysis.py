@@ -20,10 +20,12 @@ SEVERITIES = ("error", "warning", "note")
 
 # file.c:12:5: warning: text [rule]   or   file.c(12,5): warning C4100: text
 TEXT_RE = re.compile(
-    r"^(?P<file>(?:[A-Za-z]:)?[^\s:()\"'<>|][^:()\"'<>|]*?)"
-    r"(?:\((?P<l1>\d+)(?:,(?P<c1>\d+))?\)|:(?P<l2>\d+)(?::(?P<c2>\d+))?):\s*"
-    r"(?:(?P<sev>fatal error|error|warning|note|info|style|performance|portability)\b[:\s]*)?"
-    r"(?P<msg>.+)$", re.I)
+    r"^(?P<file>(?:[A-Za-z]:)?[^\s:()\"'<>|][^:()\"'<>|]*?\.[A-Za-z]\w{0,4})"
+    r"(?:\((?P<l1>\d+)(?:,(?P<c1>\d+))?\)|:(?P<l2>\d+)(?::(?P<c2>\d+))?)\s*:\s*"
+    r"(?P<sev>fatal error|error|warning|note|info|style|performance|portability)\b"
+    r"(?:\[(?P<rule>[\w.\-]+)\])?[:\s]*(?P<msg>.+)$", re.I)
+STAMP_RE = re.compile(r"^(?:\d{4}-\d\d-\d\dT[\d:.]+Z\s*)?(?:##\[\w+\]\s*)?")  # pipeline log prefixes
+MARKUP_RE = re.compile(r"</?SRCREF[^>]*>")  # IAR cross-reference tags
 RULE_RE = re.compile(r"\[([\w.\-]+)\]\s*$")
 
 
@@ -44,17 +46,18 @@ def finding(**kw):
 
 
 def parse_text(text, src, tool=""):
-    """gcc-style 'file:line:col: severity: message' lines."""
+    """Compiler-style lines: gcc 'file:12:5: warning: msg [rule]', MSVC 'file(12,5): warning C4100: msg'
+    and IAR 'file(12) : Warning[Pe177]: msg'. A pipeline timestamp prefix is ignored."""
     out = []
     for line in text.splitlines():
-        m = TEXT_RE.match(line.strip())
+        m = TEXT_RE.match(STAMP_RE.sub("", line.strip(), count=1))
         if not m:
             continue
-        msg = m["msg"].strip()
-        rule = RULE_RE.search(msg)
+        msg = MARKUP_RE.sub("", m["msg"]).strip()
+        rule = m["rule"] or (RULE_RE.search(msg).group(1) if RULE_RE.search(msg) else "")
         out.append(finding(raw=m["file"].strip(), line=int(m["l1"] or m["l2"]),
                            col=int(m["c1"] or m["c2"] or 0) or None, sev=_sev(m["sev"]),
-                           rule=rule.group(1) if rule else "", msg=msg, src=src, tool=tool))
+                           rule=rule, msg=msg, src=src, tool=tool))
     return out
 
 

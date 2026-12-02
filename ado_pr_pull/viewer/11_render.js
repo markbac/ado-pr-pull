@@ -1,0 +1,103 @@
+/* ---------- render ---------- */
+function render(){
+ $('#from').value=st.from;$('#to').value=st.to;$('#split').checked=st.split;$('#full').checked=st.full;$('#ws').checked=st.ws;if($('#an'))$('#an').value=st.an;if($('#show'))$('#show').value=st.show;if($('#sev'))$('#sev').value=st.anf.sev;if($('#cat'))$('#cat').value=st.anf.cat;
+ $('#cmp').style.opacity=st.file>=0?'1':'.45';
+ $('#hd-drafts').textContent='Drafts ('+drafts.length+')';$('#hd-drafts').className=drafts.length?'pri':'';
+ const top=$('#top'),nav=$('#files');
+ top.replaceChildren(el('div',{class:'nv'+(st.file===-1?' sel':''),onclick:()=>{st.file=-1;render()}},'Overview'),
+  D.analysis?el('div',{class:'nv'+(st.file===-3?' sel':''),onclick:()=>{st.file=-3;render()}},'Analysis ',el('span',{class:'mut'},'('+D.analysis.findings.length+')')):null,
+  el('div',{class:'nv'+(st.file===-2?' sel':''),onclick:()=>{st.file=-2;render()}},'Drafts ',el('span',{class:'mut'},'('+drafts.length+')')));
+ const rv=D.files.filter(f=>revState(f)==='yes').length;
+ $('#prog').textContent=rv+' of '+D.files.length+' files reviewed';
+ nav.replaceChildren();
+ const vis=visibleFiles();
+ vis.forEach(i=>{
+  const f=D.files[i],[dir,name]=splitPath(f.path);
+  const nf=D.analysis?findingsFor(f.path,latestId()).filter(sevOk).length:0,n=threadsFor(f.path).length,act=threadsFor(f.path).filter(t=>t.status==='active').length,rs=revState(f);
+  nav.append(el('div',{class:'nv'+(i===st.file?' sel':''),onclick:()=>{st.file=i;st.tab='diff';render()}},
+   el('span',{class:'bg'},n?el('span',{class:'badge',title:act+' active of '+n+' comment threads'},'💬'+act+'/'+n):null,nf?el('span',{class:'badge',title:nf+' static analysis findings'},nf+'⚠'):null,
+    rs==='yes'?el('span',{class:'rev',title:'Reviewed'},'✔'):rs==='stale'?el('span',{class:'stale',title:'Changed since you reviewed it'},'↻'):null),
+   el('div',{class:'fn'},el('span',{class:'kind '+f.change,title:f.change},f.change==='add'?'A':f.change==='delete'?'D':'M'),name),
+   el('div',{class:'dir'},dir||'/')));
+ });
+ if(!vis.length)nav.append(el('p',{class:'mut',style:'padding:8px 10px'},'No files match.'));
+ const m=$('#view');m.replaceChildren();chgIx=-1;
+ if(st.file===-1){overview(m);return}
+ if(st.file===-2){draftsView(m);return}
+ if(st.file===-3){analysisView(m);return}
+ const f=D.files[st.file],pos=vis.indexOf(st.file);
+ const rs=revState(f);
+ m.append(el('div',{class:'tb'},
+  el('button',{onclick:()=>stepFile(-1),title:'Previous file (k)'},'◀ Prev file'),el('button',{onclick:()=>stepFile(1),title:'Next file (j)'},'Next file ▶'),
+  el('span',{class:'mut'},pos>=0?(pos+1)+' of '+vis.length:''),
+  el('span',{class:'sp'}),
+  st.tab==='diff'?[el('button',{onclick:()=>gotoChange(-1),title:'Previous change (p)'},'▲ Prev change'),el('button',{onclick:()=>gotoChange(1),title:'Next change (n)'},'▼ Next change')]:null,
+  el('button',{class:st.tab==='diff'?'on':'',onclick:()=>{st.tab='diff';render()}},'Diff'),
+  el('button',{class:st.tab==='hist'?'on':'',onclick:()=>{st.tab='hist';render()}},'History'),
+  el('button',{class:rs==='yes'?'on':'',onclick:()=>toggleRev(f),title:'Mark as reviewed (r)'},rs==='yes'?'✔ Reviewed':rs==='stale'?'↻ Changed since reviewed':'Mark reviewed')));
+ const [dir,name]=splitPath(f.path);
+ m.append(el('h3',{},name,el('span',{class:'mut',style:'font-weight:400'},'  '+dir)),
+  el('div',{class:'mut'},st.tab==='diff'?itLabel(st.from)+' → '+itLabel(st.to):'This PR and the target branch'));
+ const sc=D.stats&&D.stats.churn&&D.stats.churn[f.path],sx=D.stats&&D.stats.complexity&&D.stats.complexity[f.path],sg=D.stats&&D.stats.git&&D.stats.git.files[f.path];
+ if(sc)m.append(el('div',{class:'mut'},'Churn '+sgn(sc.add,sc.del)+', rework '+sc.rework+(sx?' · '+sx.functions+' functions, max complexity '+sx.maxCc:'')+(sg?' · '+sg.commits+' commits by '+sg.authors+' authors on the target branch in '+D.stats.git.days+' days':'')));
+ if(st.tab==='hist'){historyView(m,f);return}
+ const slot=el('div');
+ m.append(el('div',{style:'margin:8px 0'},el('button',{onclick:()=>openFileEditor(f,slot)},'+ New comment'),el('span',{class:'mut'},' or click a line number on the right-hand side of the diff')),slot);
+ drafts.filter(d=>d.kind==='new'&&d.path===f.path&&!d.line).forEach(d=>m.append(draftView(d,false)));
+ if(f.binary){m.append(el('p',{},'Binary file, no diff shown.'));return}
+ if(D.analysis){
+  const fl=findingsFor(f.path,st.to).filter(sevOk).sort((x,y)=>x.line-y.line),it=anIter(st.to);
+  const c=s=>fl.filter(x=>x.sev===s).length;
+  m.append(el('details',{...(fl.length&&fl.length<=20?{open:''}:{})},el('summary',{},el('b',{},'Static analysis: '+fl.length+' finding'+(fl.length===1?'':'s')+' in this file'),el('span',{class:'mut'},fl.length?' ('+c('error')+' high, '+c('warning')+' medium, '+c('note')+' low) · '+(it==null?'':itLabel(it)+' build'):(it==null?' · no build matches this iteration':' · none match the current filters'))),...fl.slice(0,100).map(x=>el('div',{},el('span',{class:'mut'},'line '+x.line),findingBlock(x,true)))));
+ }
+ const a=contentAt(f,st.from),b=contentAt(f,st.to);
+ m.append(a===b?el('p',{},'No changes between these versions.'):diffView(f,a,b));
+ const ts=threadsFor(f.path);
+ m.append(el('h3',{},'Comments on this file ('+ts.length+')'));
+ ts.forEach(t=>m.append(commentBlock(t,false),el('button',{onclick:()=>jump(t)},'Show in diff')));
+}
+function init(){
+ document.title='PR '+D.pr.id+' review';
+ $('#title').textContent='#'+D.pr.id+' '+D.pr.title;
+ $('#sub').textContent=D.pr.status+' · '+D.pr.author+' · '+D.pr.source+' → '+D.pr.target+(D.tool?' · ado_pr_pull v'+D.tool.version+' ('+D.tool.date+')':'');
+ const grp=(label,...kids)=>el('div',{class:'grp'},el('span',{class:'gl'},label),...kids);
+ const lat=()=>latestId(),prevId=()=>D.iterations.length>1?D.iterations[D.iterations.length-2].id:0;
+ $('#bar').append(
+  grp('Compare',el('select',{id:'from'}),'→',el('select',{id:'to'}),
+   el('button',{onclick:()=>{st.from=0;st.to=lat();render()},title:'Original code against the latest iteration'},'Whole PR'),
+   el('button',{onclick:()=>{st.from=prevId();st.to=lat();render()},title:'Only what the latest iteration changed'},'Latest iteration')),
+  grp('Display',el('label',{},el('input',{type:'checkbox',id:'split'}),' Side by side'),
+   el('label',{title:'Hide changes that only affect spacing and line endings'},el('input',{type:'checkbox',id:'ws'}),' Ignore whitespace'),
+   el('label',{title:'Show every line, not just changes and context'},el('input',{type:'checkbox',id:'full'}),' Whole file')));
+ $('#bar').firstChild.id='cmp';
+ if(D.analysis)$('#bar').append(grp('Static analysis',
+  el('label',{},'Show ',el('select',{id:'an',title:'Where to place findings in the diff'},[['changed','on changed lines'],['all','on all lines'],['off','nowhere']].map(([v,l])=>el('option',{value:v},l)))),
+  el('label',{},'Severity ',el('select',{id:'sev'},[['error','High'],['warning','High and medium'],['all','All incl. low']].map(([v,l])=>el('option',{value:v},l)))),
+  el('label',{},'Category ',el('select',{id:'cat'})),
+  hasStatus()?el('label',{},'Which ',el('select',{id:'show'},SHOW.map(([v,l])=>el('option',{value:v},l)))):null));
+ else $('#bar').append(el('span',{class:'mut'},'No static analysis loaded (the PAT needs Build (Read), or the PR has no builds)'));
+ $('#bar').append(...[el('span',{class:'sp'}),D.live?el('button',{onclick:refreshNow,title:'Re-read the PR from the server'},'Refresh'):null,
+  el('button',{onclick:()=>$('#help').classList.toggle('on'),title:'Keyboard shortcuts'},'?'),D.live?el('button',{onclick:quit},'Quit server'):null].filter(Boolean));
+ prepAnalysis();
+ fillSelects();
+ $('#hd-drafts').onclick=()=>{st.file=-2;render()};
+ $('#from').onchange=e=>{st.from=+e.target.value;render()};
+ $('#to').onchange=e=>{st.to=+e.target.value;render()};
+ $('#split').onchange=e=>{st.split=e.target.checked;render()};
+ $('#ws').onchange=e=>{st.ws=e.target.checked;render()};
+ $('#full').onchange=e=>{st.full=e.target.checked;render()};
+ if($('#sev'))$('#sev').onchange=e=>{st.anf.sev=e.target.value;render()};
+ if($('#cat'))$('#cat').onchange=e=>{st.anf.cat=e.target.value;render()};
+ if($('#show'))$('#show').onchange=e=>{st.show=e.target.value;render()};
+ if($('#an'))$('#an').onchange=e=>{st.an=e.target.value;render()};
+ $('#q').oninput=e=>{st.q=e.target.value.toLowerCase();render()};
+ $('#hrev').onchange=e=>{st.hideRev=e.target.checked;render()};
+ document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const t=e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  if(e.key==='j')stepFile(1);else if(e.key==='k')stepFile(-1);else if(e.key==='n')gotoChange(1);else if(e.key==='p')gotoChange(-1);
+  else if(e.key==='r'&&st.file>=0)toggleRev(D.files[st.file]);else if(e.key==='?')$('#help').classList.toggle('on');else if(e.key==='Escape')$('#help').classList.remove('on');
+ });
+ render();
+}
+init();

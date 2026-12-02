@@ -1,11 +1,11 @@
-"""review.html: an offline viewer (viewer.html is the page template)."""
+"""review.html: an offline viewer, assembled from the files in viewer/ into one page."""
 import json
 from pathlib import Path
 
 from . import __date__, __version__
 from .report import VOTES, short_ref
 
-VIEWER_HTML = Path(__file__).with_name("viewer.html")
+VIEWER_DIR = Path(__file__).with_name("viewer")
 
 
 def build_data(pr, iterations, files, history, views, repo_label, analysis=None, stats=None):
@@ -40,9 +40,20 @@ def build_data(pr, iterations, files, history, views, repo_label, analysis=None,
     return data
 
 
+def _read(name):
+    return (VIEWER_DIR / name).read_text(encoding="utf-8")
+
+
 def render_page(data):
+    """One self-contained HTML page: template, stylesheet, data and the numbered scripts."""
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return VIEWER_HTML.read_text(encoding="utf-8").replace("__DATA__", payload)
+    js = "".join(_read(p.name) for p in sorted(VIEWER_DIR.glob("[0-9]*.js")))
+    # Split on the markers instead of replacing them one by one, so that the data or the
+    # scripts can never be mistaken for a marker.
+    head, rest = _read("page.html").split("__CSS__", 1)
+    mid, rest = rest.split("__DATA__", 1)
+    mid2, tail = rest.split("__JS__", 1)
+    return head + _read("style.css") + mid + payload + mid2 + js + tail
 
 
 def write_html(out, pr, iterations, files, history, views, repo_label, analysis=None, stats=None):
