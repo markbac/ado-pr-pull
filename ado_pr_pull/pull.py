@@ -57,8 +57,11 @@ def pull(api, pr_id, out, versions, analysis=None):
               "views": thread_views(threads, iterations[-1]["id"]),
               "history": save_versions(api, pr_id, iterations, out) if versions else None}
     if bundle["history"]:
-        bundle["local"] = own_findings(bundle["history"], iterations)
-        bundle["stats"] = stats(api, pr, bundle["history"], iterations)
+        try:
+            bundle["local"] = own_findings(bundle["history"], iterations)
+            bundle["stats"] = stats(api, pr, bundle["history"], iterations)
+        except Exception as e:  # extras only: the PR itself is still shown
+            print(f"  extra checks and statistics skipped: {e!r}", file=sys.stderr)
     if analysis is not None:
         bundle["analysis"] = collect(api, pr, pr_id, iterations, entries, analysis, out)
     write_reports(out, bundle)

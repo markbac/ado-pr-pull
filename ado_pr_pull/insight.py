@@ -109,9 +109,9 @@ def _c_functions(text):
             line += 1
         if depth == 0:
             if ch == "{":
-                head = "".join(header)
-                m = re.search(r"(\w+)\s*\([^()]*\)\s*(?:\w+\s*)*$", head.strip(), re.S)
-                is_fn = m and not re.match(r"\s*(?:typedef|struct|union|enum)\b", head.strip()) \
+                head = " ".join("".join(header[-600:]).split())
+                m = re.search(r"(\w+) ?\([^()]*\)[\w ]*$", head)  # linear: no nested quantifiers
+                is_fn = m and not re.match(r"(?:typedef|struct|union|enum)\b", head) \
                     and m.group(1) not in ("if", "while", "for", "switch")
                 fn = {"name": m.group(1), "line": line, "body": [], "max": 1} if is_fn else None
                 depth = 1
@@ -178,8 +178,12 @@ def complexity(history, latest):
     """Function counts and the most complex functions per file, latest against the original."""
     out = {}
     for path in history:
-        now, base = _functions(path, text_at(history, path, latest)), \
-            _functions(path, text_at(history, path, 0))
+        try:
+            now, base = _functions(path, text_at(history, path, latest)), \
+                _functions(path, text_at(history, path, 0))
+        except Exception as e:  # a parsing quirk must never stop the pull
+            print(f"  complexity skipped for {path}: {e}", file=sys.stderr)
+            continue
         if not now and not base:
             continue
         old = {f[0]: f for f in base}
