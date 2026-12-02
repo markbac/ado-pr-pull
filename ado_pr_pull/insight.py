@@ -3,6 +3,7 @@
 Everything here is original code using only the standard library. cppcheck (GPL) is only
 ever run as a separate program if it is installed, never bundled."""
 import ast
+import json
 import difflib
 import re
 import shutil
@@ -292,14 +293,17 @@ def git_history(api, paths, branch, days=90, cap=40):
     out = {}
     for path in track(sorted(paths)[:cap], "File history"):
         try:
-            doc = api.json("commits", **{
+            body = api.raw("commits", missing_ok=True, **{
                 "searchCriteria.itemPath": path, "searchCriteria.itemVersion.version": branch,
                 "searchCriteria.itemVersion.versionType": "branch",
                 "searchCriteria.fromDate": since, "searchCriteria.$top": 200})
         except SystemExit as e:
-            print(f"  git history unavailable ({e}), skipped", file=sys.stderr)
+            print(f"\n  git history unavailable ({e}), skipped", file=sys.stderr)
             return None
-        commits = doc.get("value", [])
+        try:
+            commits = json.loads(body).get("value", []) if body else []  # 404: new file, no history
+        except ValueError:
+            commits = []
         out[path] = {"commits": len(commits),
                      "authors": len({(c.get("author") or {}).get("name") for c in commits}),
                      "last": ((commits[0].get("author") or {}).get("date", "")[:10]) if commits else "",

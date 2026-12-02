@@ -54,7 +54,18 @@ class Api:
         token = base64.b64encode(f":{pat}".encode()).decode()
         self.headers = {"Authorization": f"Basic {token}"}
 
+    soft_auth = False  # True for optional extras: a refusal must not prompt for or replace the PAT
+    _unsaved = None
+
+    def _commit_pat(self):
+        """Save a replacement PAT only once the server has accepted it."""
+        if self._unsaved:
+            save_pat(self.host, self._unsaved)
+            self._unsaved = None
+
     def reauth(self):
+        if self.soft_auth:
+            sys.exit("the server refused the saved token for this request")
         if self.source == "web":
             raise PostError("The token was rejected by the server (invalid or expired).")
         if self.source == "environment":
@@ -63,10 +74,12 @@ class Api:
         if not sys.stdin.isatty():
             sys.exit("PAT rejected (invalid or expired). Run with --set-pat to replace it.")
         print("The PAT was rejected by the server (expired or revoked).")
-        pat = getpass.getpass("New personal access token: ")
+        pat = getpass.getpass("New personal access token: ").strip()
+        if not pat:
+            sys.exit("No token entered. The saved token was left unchanged.")
         self.set_pat(pat)
         if self.source == "saved":
-            save_pat(self.host, pat)
+            self._unsaved = pat
 
     def raw(self, endpoint, /, *, missing_ok=False, root=False, **params):
         """GET under the repository, or under the project's _apis when root=True."""
@@ -75,9 +88,11 @@ class Api:
         except AuthError:
             self.reauth()
         try:
-            return self._fetch(endpoint, params, missing_ok, root)
+            body = self._fetch(endpoint, params, missing_ok, root)
         except AuthError:
-            sys.exit("The new PAT was also rejected. Check it has Code (Read) scope.")
+            sys.exit("The new PAT was also rejected (nothing was saved). Check it has Code (Read) scope.")
+        self._commit_pat()
+        return body
 
     def _fetch(self, endpoint, params, missing_ok, root=False):
         params = {**params, "api-version": self.version}
@@ -113,6 +128,7 @@ class Api:
                         if total > max_bytes:
                             raise PostError(f"download is over {max_bytes >> 20} MB, skipped")
                         chunks.append(chunk)
+                    self._commit_pat()
                     return b"".join(chunks)
             except urllib.error.HTTPError as e:
                 if e.code != 401:

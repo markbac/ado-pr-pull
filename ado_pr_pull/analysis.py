@@ -253,6 +253,7 @@ def artifact_findings(api, build, name_re, outdir):
 
 def collect(api, pr, pr_id, iterations, entries, opts, out):
     """Findings for every recent pipeline run of this PR, or None if they cannot be read."""
+    api.soft_auth = True  # a missing Build scope must never prompt for or replace the PAT
     try:
         builds = find_builds(api, pr, pr_id, iterations)
         repo_paths = [c["item"]["path"] for c in entries]
@@ -282,6 +283,8 @@ def collect(api, pr, pr_id, iterations, entries, opts, out):
     except SystemExit as e:
         print(f"Static analysis skipped: {e} (the PAT needs Build (Read) scope)", file=sys.stderr)
         return None
+    finally:
+        api.soft_auth = False
 
 
 def info(api, pr, pr_id, iterations):
