@@ -95,6 +95,8 @@ def _reflowed(x, y):
 
 def _counts(old, new, norm, reflow=False):
     raw_a, raw_b = _lines(old), _lines(new)
+    if norm:  # blank lines are whitespace too and take no part in the comparison
+        raw_a, raw_b = [x for x in raw_a if x.strip()], [x for x in raw_b if x.strip()]
     a, b = (_norm(raw_a), _norm(raw_b)) if norm else (raw_a, raw_b)
     add = dele = 0
     for tag, i1, i2, j1, j2 in _ops(a, b):

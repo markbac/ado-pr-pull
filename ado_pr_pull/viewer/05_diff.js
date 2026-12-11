@@ -3,25 +3,55 @@
 const TOK=/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|\d[\w.]*|<<=|>>=|\.\.\.|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||[-+*\/%&|^]=|\S/g;
 const sameTokens=(x,y)=>{const p=x.match(TOK),q=y.match(TOK);return !!p&&!!q&&p.length===q.length&&p.every((t,i)=>t===q[i])};
 const cLike=p=>/\.(c|h|cc|cpp|cxx|hpp|hh|java|cs|js|ts|go|rs|kt|swift)$/i.test(p);
-function diff(a,b,ign,same){
- const norm=ign?(x=>x.replace(/\s+/g,'')):(x=>x);
- const ka=a.map(norm),kb=b.map(norm);
- let p=0;while(p<a.length&&p<b.length&&ka[p]===kb[p])p++;
- let ea=a.length,eb=b.length;while(ea>p&&eb>p&&ka[ea-1]===kb[eb-1]){ea--;eb--}
- const A=ka.slice(p,ea),B=kb.slice(p,eb),n=A.length,m=B.length,mid=[];
- if(n*m>25e6){for(let i=0;i<n;i++)mid.push(['-',p+i]);for(let j=0;j<m;j++)mid.push(['+',p+j])}
+/* Core line diff on comparison keys: returns [[type,indexInA,indexInB]] with -1 where a side has no line. */
+function lcsOps(ka,kb){
+ let p=0;while(p<ka.length&&p<kb.length&&ka[p]===kb[p])p++;
+ let ea=ka.length,eb=kb.length;while(ea>p&&eb>p&&ka[ea-1]===kb[eb-1]){ea--;eb--}
+ const A=ka.slice(p,ea),B=kb.slice(p,eb),n=A.length,m=B.length,r=[];
+ for(let k=0;k<p;k++)r.push([' ',k,k]);
+ if(n*m>25e6){for(let i=0;i<n;i++)r.push(['-',p+i,-1]);for(let j=0;j<m;j++)r.push(['+',-1,p+j])}
  else{
   const w=m+1,L=new Uint32Array((n+1)*w);
   for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i*w+j]=A[i]===B[j]?L[(i+1)*w+j+1]+1:Math.max(L[(i+1)*w+j],L[i*w+j+1]);
   let i=0,j=0;
-  while(i<n&&j<m){if(A[i]===B[j]){mid.push([' ',p+j]);i++;j++}else if(L[(i+1)*w+j]>=L[i*w+j+1]){mid.push(['-',p+i]);i++}else{mid.push(['+',p+j]);j++}}
-  while(i<n){mid.push(['-',p+i]);i++}while(j<m){mid.push(['+',p+j]);j++}
+  while(i<n&&j<m){if(A[i]===B[j]){r.push([' ',p+i,p+j]);i++;j++}else if(L[(i+1)*w+j]>=L[i*w+j+1]){r.push(['-',p+i,-1]);i++}else{r.push(['+',-1,p+j]);j++}}
+  while(i<n){r.push(['-',p+i,-1]);i++}while(j<m){r.push(['+',-1,p+j]);j++}
+ }
+ for(let k=0;k<ka.length-ea;k++)r.push([' ',ea+k,eb+k]);
+ return r;
+}
+function diff(a,b,ign,same){
+ const norm=ign?(x=>x.replace(/\s+/g,'')):(x=>x);
+ let seq;
+ if(!ign)seq=lcsOps(a.map(norm),b.map(norm));
+ else{
+  // Blank lines are whitespace too, so they take no part in the comparison and are never shown as changes.
+  const ia=[],ib=[];a.forEach((x,i)=>{if(x.trim()!=='')ia.push(i)});b.forEach((x,j)=>{if(x.trim()!=='')ib.push(j)});
+  const c=lcsOps(ia.map(i=>norm(a[i])),ib.map(j=>norm(b[j])));
+  seq=[];let pa=0,pb=0;
+  const gap=(ta,tb)=>{
+   const na=ta-pa,nb=tb-pb,k=Math.min(na,nb);
+   for(let u=0;u<k;u++)seq.push([' ',pa+u,pb+u]);
+   for(let u=k;u<na;u++)seq.push(['x',pa+u,-1]);
+   for(let u=k;u<nb;u++)seq.push([' ',-1,pb+u]);
+   pa=ta;pb=tb;
+  };
+  for(const[t,i,j]of c){
+   const oa=i>=0?ia[i]:pa,ob=j>=0?ib[j]:pb;
+   gap(oa,ob);
+   seq.push([t,i>=0?oa:-1,j>=0?ob:-1]);
+   if(i>=0)pa=oa+1;if(j>=0)pb=ob+1;
+  }
+  gap(a.length,b.length);
  }
  const ops=[];let ai=1,bi=1;
- const push=(t,s,x)=>{ops.push({t,s,x,src:t==='-'?'a':'b',a:t==='+'?null:ai,b:t==='-'?null:bi});if(t!=='+')ai++;if(t!=='-')bi++};
- for(let k=0;k<p;k++)push(' ',b[k],k);
- for(const[t,x]of mid)push(t,t==='-'?a[x]:b[x],x);
- for(let k=0;k<a.length-ea;k++)push(' ',b[eb+k],eb+k);
+ for(const[t,i,j]of seq){
+  if(t==='x'){ai++;continue}
+  if(t==='-'){ops.push({t,s:a[i],x:i,src:'a',a:ai++,b:null})}
+  else if(t==='+'){ops.push({t,s:b[j],x:j,src:'b',a:null,b:bi++})}
+  else if(i<0){ops.push({t,s:b[j],x:j,src:'b',a:null,b:bi++})}
+  else{ops.push({t,s:b[j],x:j,src:'b',a:ai++,b:bi++})}
+ }
   if(same)for(let i=0;i<ops.length;){
   if(ops[i].t===' '){i++;continue}
   let j=i;while(j<ops.length&&ops[j].t!==' ')j++;

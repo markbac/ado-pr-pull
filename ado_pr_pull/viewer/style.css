@@ -56,3 +56,17 @@ input.rvc{float:left;margin:3px 8px 0 0;cursor:pointer}
 .hit{cursor:pointer}.hit:hover{background:var(--sel)}.hit code{font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
 mark.sr{background:rgba(255,190,0,.55)}
 textarea.notes{width:100%;font:13px system-ui,sans-serif}
+header{padding:6px 14px}header h1{font-size:15px}#sub{font-size:11px}
+#hacts{display:flex;gap:6px;align-items:center}#hacts button{margin:0}
+#bar{gap:10px;padding:5px 14px;background:var(--bg)}
+.cmp{display:flex;gap:6px;align-items:center}.cmp button{margin:0}.gl{margin-right:2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+label.chip{display:inline-flex;align-items:center;border:1px solid var(--bd);border-radius:14px;padding:2px 9px;cursor:pointer;color:var(--mut);font-size:13px;background:var(--bg);user-select:none}
+label.chip input{position:absolute;opacity:0;width:0;height:0}
+label.chip:hover{border-color:#0969da}
+label.chip:has(input:checked){background:var(--sel);border-color:#0969da;color:var(--fg)}
+label.chip:has(input:checked)::before{content:'✓';margin-right:5px;color:#0969da;font-weight:700}
+details.menu{position:relative}details.menu summary{cursor:pointer;border:1px solid var(--bd);border-radius:6px;padding:3px 10px;list-style:none;background:var(--hd)}
+details.menu summary::-webkit-details-marker{display:none}
+details.menu .pop{position:absolute;right:0;top:30px;z-index:20;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);min-width:240px}
+details.menu .pop label{display:flex;justify-content:space-between;gap:12px;align-items:center}

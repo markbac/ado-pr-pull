@@ -53,3 +53,25 @@ class ViewerFeatures(unittest.TestCase):
     def test_no_em_dash_in_generated_summary_code(self):
         from ado_pr_pull.viewer import VIEWER_DIR
         self.assertNotIn("—", (VIEWER_DIR / "10b_checklist.js").read_text("utf-8"))
+
+
+class BlankLines(unittest.TestCase):
+    def test_blank_only_changes_are_not_churn_when_ignoring_whitespace(self):
+        old = "a();\n\n\n\nb();\n"
+        new = "a();\nb();\n\nc();\n"
+        self.assertEqual(insight._counts(old, new, True), (1, 0))
+        self.assertEqual(insight._counts(old, new, False)[1], 3)
+
+    def test_viewer_diff_drops_blank_only_changes(self):
+        import json, shutil, subprocess
+        from ado_pr_pull.viewer import VIEWER_DIR
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        src = (VIEWER_DIR / "05_diff.js").read_text("utf-8")
+        js = ("const el=()=>null;" + src + """
+const lines=s=>s.split('\\n');
+const show=(a,b,ws)=>diff(lines(a),lines(b),ws).filter(o=>o.t!==' ').map(o=>o.t+o.s.trim());
+console.log(JSON.stringify([show('a\\n\\n\\n\\nb','a\\nb',true),show('a\\n\\n\\n\\nb','a\\nb',false),show('a\\nb','a\\n\\nb\\nc',true)]));""")
+        out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), [[], ["-", "-", "-"], ["+c"]])

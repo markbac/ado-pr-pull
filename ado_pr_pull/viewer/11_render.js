@@ -2,6 +2,7 @@
 function render(){
  $('#from').value=st.from;$('#to').value=st.to;$('#split').checked=st.split;$('#full').checked=st.full;$('#ws').checked=st.ws;$('#rf').checked=st.rf;$('#wd').checked=st.wd;if($('#an'))$('#an').value=st.an;if($('#show'))$('#show').value=st.show;if($('#sev'))$('#sev').value=st.anf.sev;if($('#cat'))$('#cat').value=st.anf.cat;
  $('#cmp').style.opacity=st.file>=0?'1':'.45';
+ if($('#ansum'))$('#ansum').textContent='Analysis · '+(st.an==='off'?'hidden':({error:'High',warning:'High+medium',all:'All'})[st.anf.sev])+' ▾';
  $('#hd-drafts').textContent='Drafts ('+drafts.length+')';$('#hd-drafts').className=drafts.length?'pri':'';
  const top=$('#top'),nav=$('#files');
  top.replaceChildren(...[el('div',{class:'nv'+(st.file===-1?' sel':''),onclick:()=>{st.file=-1;render()}},'Overview'),
@@ -65,26 +66,29 @@ function init(){
  document.title='PR '+D.pr.id+' review';
  $('#title').textContent='#'+D.pr.id+' '+D.pr.title;
  $('#sub').textContent=D.pr.status+' · '+D.pr.author+' · '+D.pr.source+' → '+D.pr.target+(D.tool?' · ado_pr_pull v'+D.tool.version+' ('+D.tool.date+')':'');
- const grp=(label,...kids)=>el('div',{class:'grp'},el('span',{class:'gl'},label),...kids);
  const lat=()=>latestId(),prevId=()=>D.iterations.length>1?D.iterations[D.iterations.length-2].id:0;
+ const chip=(id,label,title)=>el('label',{class:'chip',title},el('input',{type:'checkbox',id}),label);
  $('#bar').append(
-  grp('Compare',el('select',{id:'from'}),'→',el('select',{id:'to'}),
+  el('div',{class:'cmp',id:'cmp'},el('span',{class:'gl'},'Compare'),el('select',{id:'from'}),'→',el('select',{id:'to'}),
    el('button',{onclick:()=>{st.from=0;st.to=lat();render()},title:'Original code against the latest iteration'},'Whole PR'),
    el('button',{onclick:()=>{st.from=prevId();st.to=lat();render()},title:'Only what the latest iteration changed'},'Latest iteration')),
-  grp('Display',el('label',{},el('input',{type:'checkbox',id:'split'}),' Side by side'),
-   el('label',{title:'Hide changes that only affect spacing and line endings'},el('input',{type:'checkbox',id:'ws'}),' Ignore whitespace'),
-   el('label',{title:'Treat code that only moves between lines, such as a split initialiser, as unchanged (C-like files)'},el('input',{type:'checkbox',id:'rf'}),' Ignore reformatting'),
-   el('label',{title:'Mark the words that changed inside a changed line'},el('input',{type:'checkbox',id:'wd'}),' Word highlights'),
-   el('label',{title:'Show every line, not just changes and context'},el('input',{type:'checkbox',id:'full'}),' Whole file')));
- $('#bar').firstChild.id='cmp';
- if(D.analysis)$('#bar').append(grp('Static analysis',
-  el('label',{},'Show ',el('select',{id:'an',title:'Where to place findings in the diff'},[['changed','on changed lines'],['all','on all lines'],['off','nowhere']].map(([v,l])=>el('option',{value:v},l)))),
-  el('label',{},'Severity ',el('select',{id:'sev'},[['error','High'],['warning','High and medium'],['all','All incl. low']].map(([v,l])=>el('option',{value:v},l)))),
-  el('label',{},'Category ',el('select',{id:'cat'})),
-  hasStatus()?el('label',{},'Which ',el('select',{id:'show'},SHOW.map(([v,l])=>el('option',{value:v},l)))):null));
- else $('#bar').append(el('span',{class:'mut'},'No static analysis loaded (the PAT needs Build (Read), or the PR has no builds)'));
- $('#bar').append(...[el('span',{class:'sp'}),D.live?el('button',{onclick:refreshNow,title:'Re-read the PR from the server'},'Refresh'):null,
+  el('div',{class:'chips'},
+   chip('split',' Side by side','Two columns, or one column of +/- lines'),
+   chip('ws',' Ignore whitespace','Hide changes that only affect spacing, blank lines and line endings'),
+   chip('rf',' Ignore reformatting','Treat code that only moves between lines, such as a split initialiser, as unchanged (C-like files)'),
+   chip('wd',' Word highlights','Mark the words that changed inside a changed line'),
+   chip('full',' Whole file','Show every line, not just changes and context')),
+  el('span',{class:'sp'}),
+  D.analysis?el('details',{class:'menu'},el('summary',{id:'ansum',title:'Where static analysis findings appear, and which'},'Analysis'),
+   el('div',{class:'pop'},
+    el('label',{},'Show ',el('select',{id:'an',title:'Where to place findings in the diff'},[['changed','on changed lines'],['all','on all lines'],['off','nowhere']].map(([v,l])=>el('option',{value:v},l)))),
+    el('label',{},'Severity ',el('select',{id:'sev'},[['error','High'],['warning','High and medium'],['all','All incl. low']].map(([v,l])=>el('option',{value:v},l)))),
+    el('label',{},'Category ',el('select',{id:'cat'})),
+    ...(hasStatus()?[el('label',{},'Which ',el('select',{id:'show'},SHOW.map(([v,l])=>el('option',{value:v},l))))]:[]))):
+   el('span',{class:'mut',title:'The PAT needs Build (Read), or the PR has no builds'},'No static analysis'));
+ $('#hacts').append(...[D.live?el('button',{onclick:refreshNow,title:'Re-read the PR from the server'},'Refresh'):null,
   el('button',{onclick:()=>$('#help').classList.toggle('on'),title:'Keyboard shortcuts'},'?'),D.live?el('button',{onclick:quit},'Quit server'):null].filter(Boolean));
+ document.addEventListener('click',e=>document.querySelectorAll('details.menu[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')}));
  prepAnalysis();
  fillSelects();
  $('#hd-drafts').onclick=()=>{st.file=-2;render()};
