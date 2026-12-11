@@ -82,3 +82,13 @@ The Suggestions page lists rule-based prompts for the reviewer, each with ready-
 - Per PR: comment threads whose lines have not changed since they were raised, no test files changed, and very large PRs.
 
 Dismissals and added suggestions are remembered per PR in your browser. The rules are in `viewer/10d_suggest.js`.
+
+## Optional analysers (run when installed)
+
+Alongside the built-in checks, the tool runs these on the latest version of the changed files if it can find them. They are never bundled, and a missing one is skipped with a one-line note.
+
+- `pip install lizard` (MIT): functions with complexity of 15 or more (30 or more is High), 150 or more lines of code, or 8 or more parameters, in C, C++ and Python. A function counts as new in this PR if any of its lines were added.
+- `pip install flawfinder` (GPL-2): risky C and C++ calls such as `strcpy` and `sprintf`, with CWE numbers. Level 4 and 5 are High, level 3 is Medium, level 2 is Low.
+- `cppcheck` (GPL-3): as before, if it is on your PATH.
+
+Their findings appear on the Analysis page under their own tool names, with the same Category, Severity and "new in this PR" filters as the pipeline results.

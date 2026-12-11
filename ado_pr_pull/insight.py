@@ -1,6 +1,6 @@
 """Checks run by this tool itself, plus churn, git history and complexity figures.
 
-Everything here is original code using only the standard library. cppcheck (GPL) is only
+Everything here is original code using only the standard library. cppcheck, flawfinder (GPL) and lizard (MIT) are only
 ever run as a separate program if it is installed, never bundled."""
 import ast
 import json
@@ -326,6 +326,129 @@ def cppcheck_findings(history, latest):
     return found
 
 
+C_EXT = (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp")
+
+
+def _find_tool(name):
+    """The command for a pip-installed tool: on PATH, or run as a module with this Python."""
+    exe = shutil.which(name)
+    if exe:
+        return [exe]
+    import importlib.util
+    return [sys.executable, "-m", name] if importlib.util.find_spec(name) else None
+
+
+def _stage(history, latest, exts, root):
+    """Write the latest version of matching files under root. Returns {written path: repo path}."""
+    staged = {}
+    for path in history:
+        text = text_at(history, path, latest)
+        if text is None or not path.lower().endswith(exts):
+            continue
+        dest = root / path.lstrip("/")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(text.encode("utf-8"))
+        staged[dest.as_posix()] = path
+    return staged
+
+
+def _repo_path(reported, staged, root):
+    """Map a path printed by a tool back to the repo path, however the tool spelled it."""
+    p = Path(reported)
+    for cand in (p.as_posix(), (root / p).as_posix(), p.resolve().as_posix() if p.is_absolute() else ""):
+        if cand in staged:
+            return staged[cand]
+    return None
+
+
+FLAW_SEV = {5: "error", 4: "error", 3: "warning"}
+
+
+def flawfinder_findings(history, latest):
+    """Risky C calls, from flawfinder (GPL, pip install flawfinder) if it is available."""
+    cmd = _find_tool("flawfinder")
+    if not cmd:
+        print("  flawfinder not found (pip install flawfinder), skipped", file=sys.stderr)
+        return []
+    found = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        staged = _stage(history, latest, C_EXT, root)
+        if not staged:
+            return []
+        try:
+            r = subprocess.run([*cmd, "--csv", "--minlevel=2", "--quiet", *staged], capture_output=True,
+                               text=True, timeout=600, check=False)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"  flawfinder failed: {e}", file=sys.stderr)
+            return []
+        import csv
+        import io
+        for row in csv.DictReader(io.StringIO(r.stdout)):
+            path = _repo_path(row.get("File", ""), staged, root)
+            try:
+                line, level = int(row["Line"]), int(row["Level"])
+            except (KeyError, ValueError):
+                continue
+            if not path:
+                continue
+            added = added_lines(text_at(history, path, 0), text_at(history, path, latest))
+            hint = (row.get("Suggestion") or "").strip()
+            found.append(finding(raw=path, path=path, line=line, sev=FLAW_SEV.get(level, "note"),
+                                 rule=(row.get("RuleId") or "") + (" " + row["CWEs"].split(",")[0] if row.get("CWEs") else ""),
+                                 msg=(row.get("Warning") or row.get("Name", "")).strip() + (" " + hint if hint else ""),
+                                 src="flawfinder run by ado_pr_pull", tool="flawfinder", build="local",
+                                 iter=latest, local=True, status="new" if line in added else "unchanged"))
+    return found
+
+
+def lizard_findings(history, latest, ccn=15, nloc=150, params=8):
+    """Functions that are too complex, long or wide, from lizard (MIT, pip install lizard)."""
+    cmd = _find_tool("lizard")
+    if not cmd:
+        print("  lizard not found (pip install lizard), skipped", file=sys.stderr)
+        return []
+    found = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        staged = _stage(history, latest, C_EXT + (".py",), root)
+        if not staged:
+            return []
+        try:
+            r = subprocess.run([*cmd, "--csv", *staged], capture_output=True, text=True, timeout=600, check=False)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"  lizard failed: {e}", file=sys.stderr)
+            return []
+        import csv
+        import io
+        for row in csv.reader(io.StringIO(r.stdout)):
+            if len(row) < 11:
+                continue
+            try:
+                n, c, p, start, end = int(row[0]), int(row[1]), int(row[3]), int(row[9]), int(row[10])
+            except ValueError:
+                continue
+            path = _repo_path(row[6], staged, root)
+            if not path:
+                continue
+            problems = []
+            if c >= ccn:
+                problems.append(("lizard-ccn", "error" if c >= 2 * ccn else "warning", f"complexity {c} (limit {ccn})"))
+            if n >= nloc:
+                problems.append(("lizard-nloc", "warning", f"{n} lines of code (limit {nloc})"))
+            if p >= params:
+                problems.append(("lizard-params", "note", f"{p} parameters (limit {params})"))
+            if not problems:
+                continue
+            added = added_lines(text_at(history, path, 0), text_at(history, path, latest))
+            new = any(start <= x <= end for x in added)
+            for rule, sev, why in problems:
+                found.append(finding(raw=path, path=path, line=start, sev=sev, rule=rule, msg=f"{row[7]}(): {why}",
+                                     src="lizard run by ado_pr_pull", tool="lizard", build="local",
+                                     iter=latest, local=True, status="new" if new else "unchanged"))
+    return found
+
+
 def git_history(api, paths, branch, days=90, cap=40):
     """Commits and distinct authors per file on the target branch over the last `days`."""
     since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT00:00:00Z")
@@ -362,7 +485,9 @@ def stats(api, pr, history, iterations):
 
 
 def own_findings(history, iterations):
-    return local_findings(history, iterations) + cppcheck_findings(history, iterations[-1]["id"])
+    latest = iterations[-1]["id"]
+    return (local_findings(history, iterations) + cppcheck_findings(history, latest)
+            + flawfinder_findings(history, latest) + lizard_findings(history, latest))
 
 
 def with_local(analysis, local):

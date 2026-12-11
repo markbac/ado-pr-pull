@@ -100,3 +100,44 @@ class GitHistory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(I._find_tool("flawfinder"), "flawfinder not installed")
+class Flawfinder(unittest.TestCase):
+    OLD = b"int f(char *a) {\n    return 0;\n}\n"
+    NEW = b"#include <string.h>\nint f(char *a) {\n    char b[8];\n    strcpy(b, a);\n    return 0;\n}\n"
+
+    def test_new_risky_call_is_reported_as_new(self):
+        out = I.flawfinder_findings({"/src/a.c": [(0, self.OLD), (1, self.NEW)]}, 1)
+        hit = [f for f in out if f["line"] == 4]
+        self.assertEqual(len(hit), 1)
+        self.assertEqual((hit[0]["path"], hit[0]["tool"], hit[0]["status"], hit[0]["sev"]), ("/src/a.c", "flawfinder", "new", "error"))
+
+    def test_python_files_are_ignored(self):
+        self.assertEqual(I.flawfinder_findings({"/a.py": [(0, b"x = 1\n")]}, 0), [])
+
+
+@unittest.skipUnless(I._find_tool("lizard"), "lizard not installed")
+class Lizard(unittest.TestCase):
+    def test_complex_function_is_flagged_and_marked_new_when_touched(self):
+        body = "".join(f"    if (a == {i}) {{ return {i}; }}\n" for i in range(20))
+        old = f"int f(int a) {{\n{body}    return 0;\n}}\n".encode()
+        new = old.replace(b"return 0;\n}", b"a++;\n    return 0;\n}")
+        out = I.lizard_findings({"/src/a.c": [(0, old), (1, new)]}, 1)
+        self.assertEqual([(f["rule"], f["status"], f["path"], f["line"]) for f in out], [("lizard-ccn", "new", "/src/a.c", 1)])
+
+    def test_simple_function_is_quiet(self):
+        self.assertEqual(I.lizard_findings({"/a.c": [(0, b"int f(void) { return 1; }\n")]}, 0), [])
+
+    def test_python_complexity_is_checked(self):
+        src = "def f(a):\n" + "".join(f"    if a == {i}:\n        return {i}\n" for i in range(16)) + "    return 0\n"
+        out = I.lizard_findings({"/a.py": [(0, src.encode())]}, 0)
+        self.assertEqual([f["rule"] for f in out], ["lizard-ccn"])
+
+
+class MissingTools(unittest.TestCase):
+    def test_absent_tool_is_skipped_quietly(self):
+        import unittest.mock as m
+        with m.patch.object(I, "_find_tool", return_value=None):
+            self.assertEqual(I.flawfinder_findings({"/a.c": [(0, b"x")]}, 0), [])
+            self.assertEqual(I.lizard_findings({"/a.c": [(0, b"x")]}, 0), [])
