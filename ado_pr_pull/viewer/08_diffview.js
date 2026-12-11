@@ -1,5 +1,5 @@
 function diffView(f,a,b){
- const ops=diff(lines(a),lines(b),st.ws);
+ const ops=diff(lines(a),lines(b),st.ws,st.rf&&cLike(f.path)?sameTokens:null);
  const HA=hl(f.path,a),HB=hl(f.path,b);
  const rows=st.split?pairs(ops):ops.map(o=>({l:o,r:o}));
  const th=threadsFor(f.path).filter(t=>t.iter===st.to&&t.line);
@@ -38,10 +38,10 @@ function diffView(f,a,b){
   let tr;
   if(st.split){
    const c=changed(r);
-   tr=el('tr',{},el('td',{class:'n'},r.l&&r.l.a!=null?String(r.l.a):''),code(r.l,c&&r.l?'del':''),newNum(r),code(r.r,c&&r.r?'add':''));
+   tr=el('tr',{},el('td',{class:'n'},r.l&&r.l.a!=null?String(r.l.a):''),code(r.l,c&&r.l?(r.l.rf?'rf':'del'):''),newNum(r),code(r.r,c&&r.r?(r.r.rf?'rf':'add'):''));
   }else{
    const o=r.l;
-   tr=el('tr',{class:o.t==='+'?'add':o.t==='-'?'del':''},el('td',{class:'n'},o.a!=null?String(o.a):''),newNum(r),code(o,'',o.t===' '?'  ':o.t+' '));
+   tr=el('tr',{class:o.rf?'rf':o.t==='+'?'add':o.t==='-'?'del':''},el('td',{class:'n'},o.a!=null?String(o.a):''),newNum(r),code(o,'',o.t===' '?'  ':o.t+' '));
   }
   tb.append(tr);
   const here=[...fnd.filter(fd=>fHit(r,fd)).map(fd=>findingBlock(fd)),...th.filter(t=>numFor(r,t)===endOf(t)).map(t=>commentBlock(t,true)),
@@ -49,7 +49,9 @@ function diffView(f,a,b){
   if(here.length)tb.append(el('tr',{},el('td',{colspan:span,class:'cm'},here)));
  });
  flush();
- return tb;
+ const nrf=ops.filter(o=>o.rf&&o.t==='+').length;
+ if(!nrf)return tb;
+ return el('div',{},el('p',{class:'mut'},'Grey lines ('+nrf+' added) are the same code, only laid out differently (line breaks or spacing). Untick "Ignore reformatting" to show them as changes.'),tb);
 }
 function openFileEditor(f,slot){
  const a=el('input',{type:'number',min:'1',style:'width:70px',placeholder:'line'});

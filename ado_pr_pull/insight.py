@@ -61,12 +61,24 @@ def added_lines(old, new):
     return out
 
 
-def _counts(old, new, norm):
+TOKEN = re.compile(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|\d[\w.]*"
+                   r"|<<=|>>=|\.\.\.|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%&|^]=|\S", re.S)
+
+
+def _same_code(x, y):
+    """True if two blocks have the same tokens, that is they only differ in layout."""
+    p, q = TOKEN.findall("\n".join(x)), TOKEN.findall("\n".join(y))
+    return bool(p) and p == q
+
+
+def _counts(old, new, norm, reflow=False):
     a, b = _lines(old), _lines(new)
     if norm:
         a, b = _norm(a), _norm(b)
     add = dele = 0
     for tag, i1, i2, j1, j2 in _ops(a, b):
+        if reflow and tag == "replace" and _same_code(a[i1:i2], b[j1:j2]):
+            continue
         if tag != "equal":
             dele += i2 - i1
             add += j2 - j1
@@ -79,16 +91,17 @@ def churn(history, iterations):
     out = {}
     for path in history:
         rows, prev = [], None
+        c_like = path.lower().endswith(C_EXT + (".java", ".js", ".ts", ".cs", ".go", ".rs"))
         for n, i in enumerate(ids):
             cur = text_at(history, path, i)
             if n:
-                add, dele = _counts(prev, cur, True)
+                add, dele = _counts(prev, cur, True, c_like)
                 radd, rdel = _counts(prev, cur, False)
                 rows.append({"i": i, "add": add, "del": dele,
                              "ws": max(0, radd - add) + max(0, rdel - dele)})
             prev = cur
         base, last = text_at(history, path, 0), text_at(history, path, ids[-1])
-        add, dele = _counts(base, last, True)
+        add, dele = _counts(base, last, True, c_like)
         rework = sum(r["add"] + r["del"] for r in rows[1:])
         out[path] = {"iters": rows, "add": add, "del": dele, "rework": rework}
     return out

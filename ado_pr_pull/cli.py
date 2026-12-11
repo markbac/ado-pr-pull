@@ -26,7 +26,7 @@ import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
-from . import __date__, __version__
+from . import __date__, __version__, update
 from .analysis import DEFAULT_ARTIFACT_RE, info
 from .insight import with_local
 from .api import Api, parse_target
@@ -65,6 +65,10 @@ def main():
                          "warnings and report artifacts); now the default, needs Build (Read)")
     ap.add_argument("--no-analysis", action="store_true",
                     help="skip static analysis findings")
+    ap.add_argument("--update", action="store_true",
+                    help="update this tool with git pull (only if it was installed by cloning)")
+    ap.add_argument("--no-update-check", action="store_true",
+                    help="do not look for a newer version at start up")
     ap.add_argument("--version", action="version",
                     version=f"ado_pr_pull {__version__} ({__date__})")
     ap.add_argument("--analysis-step", metavar="REGEX",
@@ -115,6 +119,12 @@ def main():
         return
 
     print(f"ado_pr_pull {__version__} ({__date__})")
+    if args.update:
+        ok, message = update.update()
+        print(message)
+        raise SystemExit(0 if ok else 1)
+    if not args.no_update_check and (note := update.notice()):
+        print(note)
     collection, project, repo, pr_id = parse_target(args.pr, base)
     host = urllib.parse.urlparse(collection).netloc
     if args.post:

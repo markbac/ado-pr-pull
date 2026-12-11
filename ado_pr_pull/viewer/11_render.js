@@ -1,12 +1,12 @@
 /* ---------- render ---------- */
 function render(){
- $('#from').value=st.from;$('#to').value=st.to;$('#split').checked=st.split;$('#full').checked=st.full;$('#ws').checked=st.ws;if($('#an'))$('#an').value=st.an;if($('#show'))$('#show').value=st.show;if($('#sev'))$('#sev').value=st.anf.sev;if($('#cat'))$('#cat').value=st.anf.cat;
+ $('#from').value=st.from;$('#to').value=st.to;$('#split').checked=st.split;$('#full').checked=st.full;$('#ws').checked=st.ws;$('#rf').checked=st.rf;if($('#an'))$('#an').value=st.an;if($('#show'))$('#show').value=st.show;if($('#sev'))$('#sev').value=st.anf.sev;if($('#cat'))$('#cat').value=st.anf.cat;
  $('#cmp').style.opacity=st.file>=0?'1':'.45';
  $('#hd-drafts').textContent='Drafts ('+drafts.length+')';$('#hd-drafts').className=drafts.length?'pri':'';
  const top=$('#top'),nav=$('#files');
- top.replaceChildren(el('div',{class:'nv'+(st.file===-1?' sel':''),onclick:()=>{st.file=-1;render()}},'Overview'),
+ top.replaceChildren(...[el('div',{class:'nv'+(st.file===-1?' sel':''),onclick:()=>{st.file=-1;render()}},'Overview'),
   D.analysis?el('div',{class:'nv'+(st.file===-3?' sel':''),onclick:()=>{st.file=-3;render()}},'Analysis ',el('span',{class:'mut'},'('+D.analysis.findings.length+')')):null,
-  el('div',{class:'nv'+(st.file===-2?' sel':''),onclick:()=>{st.file=-2;render()}},'Drafts ',el('span',{class:'mut'},'('+drafts.length+')')));
+  el('div',{class:'nv'+(st.file===-2?' sel':''),onclick:()=>{st.file=-2;render()}},'Drafts ',el('span',{class:'mut'},'('+drafts.length+')'))].filter(Boolean));
  const rv=D.files.filter(f=>revState(f)==='yes').length;
  $('#prog').textContent=rv+' of '+D.files.length+' files reviewed';
  nav.replaceChildren();
@@ -68,6 +68,7 @@ function init(){
    el('button',{onclick:()=>{st.from=prevId();st.to=lat();render()},title:'Only what the latest iteration changed'},'Latest iteration')),
   grp('Display',el('label',{},el('input',{type:'checkbox',id:'split'}),' Side by side'),
    el('label',{title:'Hide changes that only affect spacing and line endings'},el('input',{type:'checkbox',id:'ws'}),' Ignore whitespace'),
+   el('label',{title:'Treat code that only moves between lines, such as a split initialiser, as unchanged (C-like files)'},el('input',{type:'checkbox',id:'rf'}),' Ignore reformatting'),
    el('label',{title:'Show every line, not just changes and context'},el('input',{type:'checkbox',id:'full'}),' Whole file')));
  $('#bar').firstChild.id='cmp';
  if(D.analysis)$('#bar').append(grp('Static analysis',
@@ -85,6 +86,7 @@ function init(){
  $('#to').onchange=e=>{st.to=+e.target.value;render()};
  $('#split').onchange=e=>{st.split=e.target.checked;render()};
  $('#ws').onchange=e=>{st.ws=e.target.checked;render()};
+ $('#rf').onchange=e=>{st.rf=e.target.checked;render()};
  $('#full').onchange=e=>{st.full=e.target.checked;render()};
  if($('#sev'))$('#sev').onchange=e=>{st.anf.sev=e.target.value;render()};
  if($('#cat'))$('#cat').onchange=e=>{st.anf.cat=e.target.value;render()};

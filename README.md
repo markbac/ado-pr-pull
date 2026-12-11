@@ -48,3 +48,15 @@ python -m unittest discover -s tests -t .
 
 Standard library only. The JavaScript syntax test runs if `node` is installed. A secrets scan fails if
 a PAT-shaped string, a real server name or a saved settings file ends up in the tree.
+
+
+## Staying up to date
+
+- Start-up prints the version and date. If you installed by cloning the repository, it also does a quick `git fetch` and tells you when a newer version exists. Nothing is changed or stored.
+- Update with `python pr_pull.py --update` (a fast-forward `git pull`, using your own git credentials).
+- A copy from a zip cannot update itself. Clone the repository instead if you want this.
+- `--no-update-check` skips the start-up check (it is also skipped quietly if git or the network is unavailable).
+
+## Reformatting
+
+The viewer has an "Ignore reformatting" box (on by default, C-like files). A block of changed lines whose tokens are identical, such as an initialiser split over several lines, is shown grey instead of as a change, and is left out of churn and "changed lines" for analysis. Changed comments and values are never hidden.

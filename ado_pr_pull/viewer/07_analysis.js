@@ -16,9 +16,9 @@ function findingsFor(path,to){
 }
 const chCache=new Map();
 function changedLines(fo,to){
- const key=fo.path+'@'+to+'@'+st.ws;
+ const key=fo.path+'@'+to+'@'+st.ws+st.rf;
  let s=chCache.get(key);
- if(!s){s=new Set();for(const o of diff(lines(contentAt(fo,0)),lines(contentAt(fo,to)),st.ws))if(o.t==='+')s.add(o.b);chCache.set(key,s)}
+ if(!s){s=new Set();for(const o of diff(lines(contentAt(fo,0)),lines(contentAt(fo,to)),st.ws,st.rf&&cLike(fo.path)?sameTokens:null))if(o.t==='+'&&!o.rf)s.add(o.b);chCache.set(key,s)}
  return s;
 }
 function commentOnFinding(fd,slot){
