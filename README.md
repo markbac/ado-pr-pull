@@ -72,3 +72,13 @@ The viewer has an "Ignore reformatting" box (on by default, C-like files). A blo
 ## Look and feel
 
 The viewer follows your system's light or dark setting. Text meets WCAG AA contrast (checked in both modes), severity is shown by a labelled badge as well as colour, and added or removed lines carry a coloured edge as well as a tint. The Compare and Display controls dim when no file is open because they only apply to a file's diff.
+
+## Suggested comments
+
+The Suggestions page lists rule-based prompts for the reviewer, each with ready-to-edit wording that you can add to your drafts, or dismiss. Nothing is sent anywhere and no AI service is used.
+
+- On added lines: TODO or FIXME markers, hard-coded URLs and IP addresses, commented-out code, debug output (`printf`, `print`), and dynamic allocation in C.
+- Per file: formatting-only changes, functions of complexity 15 or more that got worse, heavily reworked files, and changed declarations in headers.
+- Per PR: comment threads whose lines have not changed since they were raised, no test files changed, and very large PRs.
+
+Dismissals and added suggestions are remembered per PR in your browser. The rules are in `viewer/10d_suggest.js`.

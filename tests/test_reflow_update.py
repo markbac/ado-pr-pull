@@ -75,3 +75,21 @@ const show=(a,b,ws)=>diff(lines(a),lines(b),ws).filter(o=>o.t!==' ').map(o=>o.t+
 console.log(JSON.stringify([show('a\\n\\n\\n\\nb','a\\nb',true),show('a\\n\\n\\n\\nb','a\\nb',false),show('a\\nb','a\\n\\nb\\nc',true)]));""")
         out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), [[], ["-", "-", "-"], ["+c"]])
+
+
+class SuggestionRules(unittest.TestCase):
+    def test_line_rules(self):
+        import json, shutil, subprocess
+        from ado_pr_pull.viewer import VIEWER_DIR
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        src = (VIEWER_DIR / "10d_suggest.js").read_text("utf-8")
+        js = ("const KEY='k';const cLike=p=>/\\.(c|h)$/.test(p);" + src + """
+const add=[[1,'int x = 1; // TODO tidy'],[2,'    printf("hi");'],[3,'// foo(a);'],[4,'p = malloc(4);'],[5,'url = "http://svc.example.test/x";'],[6,'/* printf("no") */'],[7,'int y;'],[8,'ip = "192.168.0.1";']].map(([n,s])=>({n,s}));
+console.log(JSON.stringify([lineRules('a.c',add).map(s=>s.kind+':'+s.line),lineRules('a.py',[{n:1,s:'print(1)'}]).map(s=>s.kind),lineRules('a.txt',[{n:1,s:'printf(1)'}]).length]));""")
+        out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout
+        c, py, txt = json.loads(out)
+        self.assertEqual(sorted(c), ["alloc:4", "commented:3", "debug:2", "hardcoded:5", "hardcoded:8", "todo:1"])
+        self.assertEqual(py, ["debug"])
+        self.assertEqual(txt, 0)

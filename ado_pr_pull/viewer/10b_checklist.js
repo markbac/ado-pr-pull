@@ -25,14 +25,8 @@ function riskyFiles(){
   for(const[re,l]of RISK)if(re.test(f.path))why.push(l);
   if(f.change==='delete')why.push('file deleted');
   if(!f.binary){
-   const a=contentAt(f,0),b=contentAt(f,latestId());
-   if(b!=null&&a!==b){
-    const la=lines(a),lb=lines(b);
-    if(la.length*lb.length<4e6){
-     const add=diff(la,lb,false).filter(o=>o.t==='+').map(o=>o.s).join('\n');
-     for(const[re,l]of SECRET)if(re.test(add))why.push(l+' added');
-    }
-   }
+   const add=addedFor(f).map(o=>o.s).join('\n');
+   if(add)for(const[re,l]of SECRET)if(re.test(add))why.push(l+' added');
   }
   if(why.length)out.push({f,why:[...new Set(why)],secret:why.some(w=>/added$/.test(w))});
  });

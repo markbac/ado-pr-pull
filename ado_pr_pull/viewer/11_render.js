@@ -7,6 +7,7 @@ function render(){
  const top=$('#top'),nav=$('#files');
  top.replaceChildren(...[el('div',{class:'nv'+(st.file===-1?' sel':''),onclick:()=>{st.file=-1;render()}},'Overview'),
   D.analysis?el('div',{class:'nv'+(st.file===-3?' sel':''),onclick:()=>{st.file=-3;render()}},'Analysis ',el('span',{class:'mut'},'('+D.analysis.findings.length+')')):null,
+  el('div',{class:'nv'+(st.file===-5?' sel':''),onclick:()=>{st.file=-5;render()}},'Suggestions ',el('span',{class:'mut'},'('+sugOpen().length+')')),
   el('div',{class:'nv'+(st.file===-4?' sel':''),onclick:()=>{st.file=-4;render()}},'Search ',el('span',{class:'mut'},'(/)')),
   el('div',{class:'nv'+(st.file===-2?' sel':''),onclick:()=>{st.file=-2;render()}},'Drafts ',el('span',{class:'mut'},'('+drafts.length+')'))].filter(Boolean));
  const rv=D.files.filter(f=>revState(f)==='yes').length;
@@ -30,6 +31,7 @@ function render(){
  if(st.file===-2){draftsView(m);return}
  if(st.file===-3){analysisView(m);return}
  if(st.file===-4){searchView(m);return}
+ if(st.file===-5){suggestView(m);return}
  const f=D.files[st.file],pos=vis.indexOf(st.file);
  const rs=revState(f);
  const slot=el('div');

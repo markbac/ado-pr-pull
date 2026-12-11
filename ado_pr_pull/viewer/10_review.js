@@ -68,7 +68,7 @@ function reviewPanels(m){
   card(files.length,'files changed'),card(sgn(tot.a,tot.d),'lines, whitespace ignored'),card(size,'PR size'),
   card(D.iterations.length,'iterations'),card(act+'/'+D.threads.length,'active / all threads',act?'warn':null),
   D.analysis?card(fs.filter(f=>f.status==='new').length+(fs.some(f=>!f.status)?'+':''),'new findings',fs.some(f=>f.status==='new'&&f.sev==='error')?'bad':fs.some(f=>f.status==='new')?'warn':null):null,
-  card(rv+'/'+files.length,'files reviewed',rv===files.length&&files.length?'good':null)));
+  card(sugOpen().length,'suggested comments',null),card(rv+'/'+files.length,'files reviewed',rv===files.length&&files.length?'good':null)));
  // file types
  const ext=new Map();files.forEach(f=>{const e=(f.path.match(/\.[^./]+$/)||['(none)'])[0].toLowerCase();const c=ch[f.path]||{add:0,del:0};const o=ext.get(e)||{n:0,a:0,d:0};o.n++;o.a+=c.add;o.d+=c.del;ext.set(e,o)});
  const tests=files.filter(f=>/(^|[\/_.-])(tests?|unittests?|spec)([\/_.-]|$)/i.test(f.path)).length;
