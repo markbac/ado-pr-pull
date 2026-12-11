@@ -94,3 +94,10 @@ Alongside the built-in checks, the tool runs these on the latest version of the 
 `pr_pull.ps1` installs lizard and flawfinder for the current user the first time it runs (`pip install --user`), and carries on without them if that fails. Set `ADO_PR_PULL_NO_INSTALL=1` to stop it trying. From Python, `python pr_pull.py --install-tools` does the same.
 
 Their findings appear on the Analysis page under their own tool names, with the same Category, Severity and "new in this PR" filters as the pipeline results.
+
+## Pulling updates while you review (`--serve`)
+
+- **Watch server** (on by default, in the page header): once a minute, and when you return to the tab, the page asks your local server whether the PR has moved on. If so, a banner says what is new (pushes, new comment threads, replies, thread status changes, a changed PR status, votes) with **Pull now** and **Dismiss**. It costs three small requests to your ADO server per check. Untick it to stop.
+- **Pull updates**: pulls everything now. New pushes trigger a full pull of the new versions, otherwise only comments, votes and builds are re-read. A message lists what came in, or says it was already up to date.
+- Your drafts, reviewed ticks, checklist and notes are kept in your browser and survive a pull.
+- Without `--serve` (the static `review.html`), run the same command again to update the folder and page.

@@ -93,7 +93,8 @@ function init(){
     ...(hasStatus()?[el('label',{},'Status ',el('select',{id:'show',title:'New in this PR, changed, or already there'},SHOW.map(([v,l])=>el('option',{value:v},l))))]:[]))):
    el('span',{class:'mut',title:'The PAT needs Build (Read), or the PR has no builds'},'No static analysis'));
  const am=$('#bar details.menu');if(am)$('#hacts').prepend(am);
- $('#hacts').append(...[D.live?el('button',{onclick:refreshNow,title:'Re-read the PR from the server'},'Refresh'):null,
+ $('#hacts').append(...[D.live?el('label',{class:'chip',title:'Every minute, check the server for new pushes, comments and votes and offer to pull them'},el('input',{type:'checkbox',id:'watch'}),' Watch server'):null,
+  D.live?el('button',{onclick:refreshNow,title:'Pull any new pushes, comments, votes and builds from the server now'},'Pull updates'):null,
   el('button',{onclick:()=>$('#help').classList.toggle('on'),title:'Keyboard shortcuts'},'?'),D.live?el('button',{class:'danger',onclick:quit},'Quit server'):null].filter(Boolean));
  document.addEventListener('click',e=>document.querySelectorAll('details.menu[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')}));
  prepAnalysis();
@@ -118,6 +119,7 @@ function init(){
   if(e.key==='j')stepFile(1);else if(e.key==='k')stepFile(-1);else if(e.key==='n')gotoChange(1);else if(e.key==='p')gotoChange(-1);
   else if(e.key==='r'&&st.file>=0)toggleRev(D.files[st.file]);else if(e.key==='/'){e.preventDefault();st.file=-4;render();const q=$('#sq');if(q)q.focus()}else if(e.key==='?')$('#help').classList.toggle('on');else if(e.key==='Escape')$('#help').classList.remove('on');
  });
+ if(D.live)watchInit();
  render();
 }
 init();

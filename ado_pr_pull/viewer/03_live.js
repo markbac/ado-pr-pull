@@ -34,7 +34,42 @@ async function quit(){
  document.body.replaceChildren(el('p',{style:'padding:20px'},'Server stopped. You can close this tab.'));
 }
 async function refreshNow(){
- try{setData(await call('/api/refresh'));flash('Refreshed from the server.')}catch(e){flash(e.message,true)}
+ try{
+  const nd=await call('/api/refresh');setData(nd);
+  const got=(nd.live&&nd.live.pulled)||[];
+  $('#upd').style.display='none';
+  flash(got.length?'Pulled from the server: '+got.join(', ')+'.':'Already up to date.');
+ }catch(e){flash(e.message,true)}
+}
+/* Quietly ask the server whether the PR has moved on, and offer to pull. */
+let seenKey='';
+function showUpdates(items){
+ const b=$('#upd');
+ if(!items.length){b.style.display='none';return}
+ b.replaceChildren(el('span',{},'New on the server: '+items.join(', ')+'. '),
+  el('button',{class:'primary',onclick:refreshNow},'Pull now'),
+  el('button',{onclick:()=>{seenKey=items.join('|');b.style.display='none'}},'Dismiss'));
+ b.style.display='flex';
+}
+async function checkServer(manual){
+ try{
+  const r=await call('/api/changes'),key=r.items.join('|');
+  if(manual||key!==seenKey)showUpdates(r.items);
+  if(!r.items.length)seenKey='';
+ }catch(e){}
+}
+const WATCHKEY='adopr-watch';
+let watchTimer=null;
+function watchSet(on){
+ clearInterval(watchTimer);watchTimer=null;
+ try{localStorage.setItem(WATCHKEY,on?'1':'0')}catch(e){}
+ if(on){watchTimer=setInterval(()=>{if(document.visibilityState==='visible')checkServer(false)},60000);checkServer(false)}
+}
+function watchInit(){
+ let on=true;try{on=localStorage.getItem(WATCHKEY)!=='0'}catch(e){}
+ const box=$('#watch');box.checked=on;box.onchange=()=>watchSet(box.checked);
+ document.addEventListener('visibilitychange',()=>{if(box.checked&&document.visibilityState==='visible')checkServer(false)});
+ watchSet(on);
 }
 function livePanel(m){
  if(!D.live.hasWriteToken){

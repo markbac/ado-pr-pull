@@ -71,10 +71,55 @@ class State:
                                     self.analysis, self.out)
         write_reports(self.out, b)
 
+    VOTES = {10: "approved", 5: "approved with suggestions", 0: "no vote", -5: "waiting for the author", -10: "rejected"}
+
+    def changes(self):
+        """What the server has that this page does not, as short phrases. Three small requests."""
+        b, items = self.bundle, []
+        iterations = self.api.json(f"pullRequests/{self.pr_id}/iterations")["value"]
+        old = {i["id"]: (i.get("sourceRefCommit") or {}).get("commitId") for i in b["iterations"]}
+        pushed = [i["id"] for i in iterations if old.get(i["id"]) != (i.get("sourceRefCommit") or {}).get("commitId")]
+        if pushed:
+            items.append(f"{len(pushed)} new push{'es' if len(pushed) > 1 else ''} (iteration {pushed[-1]})")
+        threads = self.api.json(f"pullRequests/{self.pr_id}/threads")["value"]
+        before = {v["id"]: v for v in b["views"]}
+        new_threads = replies = moved = 0
+        for v in thread_views(threads, iterations[-1]["id"]):
+            was = before.get(v["id"])
+            if was is None:
+                new_threads += 1
+                continue
+            replies += max(0, len(v["comments"]) - len(was["comments"]))
+            moved += v["status"] != was["status"]
+        if new_threads:
+            items.append(f"{new_threads} new comment thread{'s' if new_threads > 1 else ''}")
+        if replies:
+            items.append(f"{replies} new repl{'ies' if replies > 1 else 'y'}")
+        if moved:
+            items.append(f"{moved} thread status change{'s' if moved > 1 else ''}")
+        pr = self.api.json(f"pullRequests/{self.pr_id}")
+        if pr.get("status") != b["pr"].get("status"):
+            items.append(f"PR is now {pr.get('status')}")
+        votes = {r.get("displayName"): r.get("vote", 0) for r in pr.get("reviewers", [])}
+        was_votes = {r.get("displayName"): r.get("vote", 0) for r in b["pr"].get("reviewers", [])}
+        for who, vote in votes.items():
+            if was_votes.get(who, 0) != vote:
+                items.append(f"{who}: {self.VOTES.get(vote, vote)}")
+        return items
+
     # ----- API routes: each takes the JSON body and returns a JSON-able result -----
+    def api_changes(self, body):
+        return {"items": self.changes()}
+
     def api_refresh(self, body):
+        try:
+            items = self.changes()
+        except (PostError, SystemExit):
+            items = []
         self.refresh()
-        return self.data()
+        d = self.data()
+        d["live"]["pulled"] = items
+        return d
 
     def api_fileat(self, body):
         """Text of one of the PR's files at a commit, for comparing with the PR."""
@@ -166,7 +211,8 @@ def make_handler(state):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             route = {"/api/post": state.api_post, "/api/token": state.api_token,
-                     "/api/refresh": state.api_refresh, "/api/fileat": state.api_fileat}.get(path)
+                     "/api/refresh": state.api_refresh, "/api/fileat": state.api_fileat,
+                     "/api/changes": state.api_changes}.get(path)
             length = int(self.headers.get("Content-Length") or 0)
             if route is None:
                 return self._send(404, {"error": "Not found"})

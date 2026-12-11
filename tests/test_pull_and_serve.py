@@ -156,5 +156,30 @@ class LocalServer(unittest.TestCase):
         self.assertIn(("POST", "threads"), methods)
 
 
+    def test_changes_are_described_and_pulled(self):
+        self.state.refresh()
+        self.assertEqual(self.state.changes(), [])
+        self.mock.threads[0]["comments"].append({"id": 2, "parentCommentId": 1, "author": {"displayName": "Dev"},
+                                                 "content": "Because", "commentType": "text",
+                                                 "publishedDate": "2026-12-03T10:00:00Z"})
+        self.mock.threads[0]["status"] = "fixed"
+        self.mock.threads.append({"id": 9, "status": "active", "comments": [
+            {"id": 1, "author": {"displayName": "Rev"}, "content": "New one", "commentType": "text",
+             "publishedDate": "2026-12-03T11:00:00Z"}]})
+        h = {"X-Token": self.state.token}
+        code, body = self.request("/api/changes", "POST", {}, h)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["items"],
+                         ["1 new comment thread", "1 new reply", "1 thread status change"])
+        code, body = self.request("/api/refresh", "POST", {}, h)
+        self.assertEqual(json.loads(body)["live"]["pulled"],
+                         ["1 new comment thread", "1 new reply", "1 thread status change"])
+        self.assertEqual(self.state.changes(), [])
+
+    def test_changes_needs_the_token(self):
+        self.assertNotEqual(self.request("/api/changes", "POST", {})[0], 200)
+
+
 if __name__ == "__main__":
     unittest.main()
+
