@@ -71,17 +71,41 @@ def _same_code(x, y):
     return bool(p) and p == q
 
 
+def _reflowed(x, y):
+    """Lines of x and y that are the same code laid out differently, as (lines in x, lines in y)."""
+    if not x or not y or len(x) > 200 or len(y) > 200:
+        return 0, 0
+    p = q = dx = dy = 0
+    while p < len(x) and q < len(y):
+        hit = None
+        for total in range(2, 17):
+            for k in range(1, total):
+                n = total - k
+                if p + k <= len(x) and q + n <= len(y) and _same_code(x[p:p + k], y[q:q + n]):
+                    hit = (k, n)
+                    break
+            if hit:
+                break
+        if hit:
+            p, q, dx, dy = p + hit[0], q + hit[1], dx + hit[0], dy + hit[1]
+        else:
+            p, q = p + 1, q + 1
+    return dx, dy
+
+
 def _counts(old, new, norm, reflow=False):
-    a, b = _lines(old), _lines(new)
-    if norm:
-        a, b = _norm(a), _norm(b)
+    raw_a, raw_b = _lines(old), _lines(new)
+    a, b = (_norm(raw_a), _norm(raw_b)) if norm else (raw_a, raw_b)
     add = dele = 0
     for tag, i1, i2, j1, j2 in _ops(a, b):
-        if reflow and tag == "replace" and _same_code(a[i1:i2], b[j1:j2]):
+        if tag == "equal":
             continue
-        if tag != "equal":
-            dele += i2 - i1
-            add += j2 - j1
+        dele += i2 - i1
+        add += j2 - j1
+        if reflow and tag == "replace":
+            dx, dy = _reflowed(raw_a[i1:i2], raw_b[j1:j2])
+            dele -= dx
+            add -= dy
     return add, dele
 
 

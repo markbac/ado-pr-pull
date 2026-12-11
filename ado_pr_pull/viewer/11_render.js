@@ -1,20 +1,23 @@
 /* ---------- render ---------- */
 function render(){
- $('#from').value=st.from;$('#to').value=st.to;$('#split').checked=st.split;$('#full').checked=st.full;$('#ws').checked=st.ws;$('#rf').checked=st.rf;if($('#an'))$('#an').value=st.an;if($('#show'))$('#show').value=st.show;if($('#sev'))$('#sev').value=st.anf.sev;if($('#cat'))$('#cat').value=st.anf.cat;
+ $('#from').value=st.from;$('#to').value=st.to;$('#split').checked=st.split;$('#full').checked=st.full;$('#ws').checked=st.ws;$('#rf').checked=st.rf;$('#wd').checked=st.wd;if($('#an'))$('#an').value=st.an;if($('#show'))$('#show').value=st.show;if($('#sev'))$('#sev').value=st.anf.sev;if($('#cat'))$('#cat').value=st.anf.cat;
  $('#cmp').style.opacity=st.file>=0?'1':'.45';
  $('#hd-drafts').textContent='Drafts ('+drafts.length+')';$('#hd-drafts').className=drafts.length?'pri':'';
  const top=$('#top'),nav=$('#files');
  top.replaceChildren(...[el('div',{class:'nv'+(st.file===-1?' sel':''),onclick:()=>{st.file=-1;render()}},'Overview'),
   D.analysis?el('div',{class:'nv'+(st.file===-3?' sel':''),onclick:()=>{st.file=-3;render()}},'Analysis ',el('span',{class:'mut'},'('+D.analysis.findings.length+')')):null,
+  el('div',{class:'nv'+(st.file===-4?' sel':''),onclick:()=>{st.file=-4;render()}},'Search ',el('span',{class:'mut'},'(/)')),
   el('div',{class:'nv'+(st.file===-2?' sel':''),onclick:()=>{st.file=-2;render()}},'Drafts ',el('span',{class:'mut'},'('+drafts.length+')'))].filter(Boolean));
  const rv=D.files.filter(f=>revState(f)==='yes').length;
  $('#prog').textContent=rv+' of '+D.files.length+' files reviewed';
+ $('#pb').style.width=(D.files.length?100*rv/D.files.length:0)+'%';
  nav.replaceChildren();
  const vis=visibleFiles();
  vis.forEach(i=>{
   const f=D.files[i],[dir,name]=splitPath(f.path);
   const nf=D.analysis?findingsFor(f.path,latestId()).filter(sevOk).length:0,n=threadsFor(f.path).length,act=threadsFor(f.path).filter(t=>t.status==='active').length,rs=revState(f);
   nav.append(el('div',{class:'nv'+(i===st.file?' sel':''),onclick:()=>{st.file=i;st.tab='diff';render()}},
+   el('input',{type:'checkbox',class:'rvc',title:'Tick when you have reviewed this file',...(rs==='yes'?{checked:''}:{}),onclick:e=>{e.stopPropagation();toggleRev(f)}}),
    el('span',{class:'bg'},n?el('span',{class:'badge',title:act+' active of '+n+' comment threads'},'💬'+act+'/'+n):null,nf?el('span',{class:'badge',title:nf+' static analysis findings'},nf+'⚠'):null,
     rs==='yes'?el('span',{class:'rev',title:'Reviewed'},'✔'):rs==='stale'?el('span',{class:'stale',title:'Changed since you reviewed it'},'↻'):null),
    el('div',{class:'fn'},el('span',{class:'kind '+f.change,title:f.change},f.change==='add'?'A':f.change==='delete'?'D':'M'),name),
@@ -25,6 +28,7 @@ function render(){
  if(st.file===-1){overview(m);return}
  if(st.file===-2){draftsView(m);return}
  if(st.file===-3){analysisView(m);return}
+ if(st.file===-4){searchView(m);return}
  const f=D.files[st.file],pos=vis.indexOf(st.file);
  const rs=revState(f);
  m.append(el('div',{class:'tb'},
@@ -52,6 +56,7 @@ function render(){
  }
  const a=contentAt(f,st.from),b=contentAt(f,st.to);
  m.append(a===b?el('p',{},'No changes between these versions.'):diffView(f,a,b));
+ const fr=document.getElementById('focus-row');if(fr){fr.scrollIntoView({block:'center'});fr.classList.add('rowflash')}
  const ts=threadsFor(f.path);
  m.append(el('h3',{},'Comments on this file ('+ts.length+')'));
  ts.forEach(t=>m.append(commentBlock(t,false),el('button',{onclick:()=>jump(t)},'Show in diff')));
@@ -69,6 +74,7 @@ function init(){
   grp('Display',el('label',{},el('input',{type:'checkbox',id:'split'}),' Side by side'),
    el('label',{title:'Hide changes that only affect spacing and line endings'},el('input',{type:'checkbox',id:'ws'}),' Ignore whitespace'),
    el('label',{title:'Treat code that only moves between lines, such as a split initialiser, as unchanged (C-like files)'},el('input',{type:'checkbox',id:'rf'}),' Ignore reformatting'),
+   el('label',{title:'Mark the words that changed inside a changed line'},el('input',{type:'checkbox',id:'wd'}),' Word highlights'),
    el('label',{title:'Show every line, not just changes and context'},el('input',{type:'checkbox',id:'full'}),' Whole file')));
  $('#bar').firstChild.id='cmp';
  if(D.analysis)$('#bar').append(grp('Static analysis',
@@ -87,6 +93,7 @@ function init(){
  $('#split').onchange=e=>{st.split=e.target.checked;render()};
  $('#ws').onchange=e=>{st.ws=e.target.checked;render()};
  $('#rf').onchange=e=>{st.rf=e.target.checked;render()};
+ $('#wd').onchange=e=>{st.wd=e.target.checked;render()};
  $('#full').onchange=e=>{st.full=e.target.checked;render()};
  if($('#sev'))$('#sev').onchange=e=>{st.anf.sev=e.target.value;render()};
  if($('#cat'))$('#cat').onchange=e=>{st.anf.cat=e.target.value;render()};
@@ -96,9 +103,9 @@ function init(){
  $('#hrev').onchange=e=>{st.hideRev=e.target.checked;render()};
  document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
-  const t=e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  const t=e.target.tagName;if(t==='TEXTAREA'||t==='SELECT'||(t==='INPUT'&&!/^(checkbox|radio|button)$/.test(e.target.type)))return;
   if(e.key==='j')stepFile(1);else if(e.key==='k')stepFile(-1);else if(e.key==='n')gotoChange(1);else if(e.key==='p')gotoChange(-1);
-  else if(e.key==='r'&&st.file>=0)toggleRev(D.files[st.file]);else if(e.key==='?')$('#help').classList.toggle('on');else if(e.key==='Escape')$('#help').classList.remove('on');
+  else if(e.key==='r'&&st.file>=0)toggleRev(D.files[st.file]);else if(e.key==='/'){e.preventDefault();st.file=-4;render();const q=$('#sq');if(q)q.focus()}else if(e.key==='?')$('#help').classList.toggle('on');else if(e.key==='Escape')$('#help').classList.remove('on');
  });
  render();
 }

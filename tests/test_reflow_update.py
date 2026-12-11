@@ -32,3 +32,24 @@ class Update(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MixedBlock(unittest.TestCase):
+    def test_reflow_next_to_a_real_change(self):
+        old = "int a = 4;\n" + OLD
+        new = "int a = 5;\n" + NEW
+        self.assertEqual(insight._counts(old, new, True, True), (1, 1))
+
+
+class ViewerFeatures(unittest.TestCase):
+    """Cheap guards that the new viewer parts exist and are wired in."""
+
+    def test_parts_present(self):
+        from ado_pr_pull.viewer import render_page
+        html = render_page({"pr": {"id": 1, "title": "t", "repo": "P/R"}, "iterations": [], "files": [], "threads": []})
+        for name in ("checklistPanel", "summaryMd", "searchView", "wordRanges", "Word highlights"):
+            self.assertIn(name, html)
+
+    def test_no_em_dash_in_generated_summary_code(self):
+        from ado_pr_pull.viewer import VIEWER_DIR
+        self.assertNotIn("—", (VIEWER_DIR / "10b_checklist.js").read_text("utf-8"))

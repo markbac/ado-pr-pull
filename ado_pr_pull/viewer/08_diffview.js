@@ -1,24 +1,27 @@
 function diffView(f,a,b){
  const ops=diff(lines(a),lines(b),st.ws,st.rf&&cLike(f.path)?sameTokens:null);
  const HA=hl(f.path,a),HB=hl(f.path,b);
+ if(st.wd)for(const r of pairs(ops))if(r.l&&r.r&&r.l!==r.r&&r.l.t==='-'&&r.r.t==='+'&&!r.l.rf&&!r.r.rf){const w=wordRanges(r.l.s,r.r.s,st.ws);if(w){r.l.wr=w.a;r.r.wr=w.b}}
  const rows=st.split?pairs(ops):ops.map(o=>({l:o,r:o}));
  const th=threadsFor(f.path).filter(t=>t.iter===st.to&&t.line);
  const mine=drafts.filter(d=>d.kind==='new'&&d.path===f.path&&d.iter===st.to&&d.line);
  const dEnd=d=>d.endLine||d.line;
  const fnd=D.analysis&&st.an!=='off'?findingsFor(f.path,st.to).filter(sevOk):[];
+ const focus=st.focus;st.focus=null;
  const fHit=(r,fd)=>!!(r.r&&r.r.b===fd.line&&(st.an==='all'||r.r.t==='+'));
  const numFor=(r,t)=>t.side==='left'?(r.l&&r.l.a):(r.r&&r.r.b);
  const hits=(r,t)=>{const n=numFor(r,t);return n!=null&&n>=t.line&&n<=endOf(t)};
  const changed=r=>st.split?r.l!==r.r:r.l.t!==' ';
  if(!rows.some(changed))return el('p',{},'Only whitespace or line endings differ between these versions.');
  const vis=new Uint8Array(rows.length);
- rows.forEach((r,i)=>{if(st.full||changed(r)||th.some(t=>hits(r,t))||mine.some(d=>r.r&&r.r.b===dEnd(d))||fnd.some(fd=>fHit(r,fd)))for(let k=Math.max(0,i-3);k<=Math.min(rows.length-1,i+3);k++)vis[k]=1});
+ rows.forEach((r,i)=>{if(st.full||changed(r)||th.some(t=>hits(r,t))||mine.some(d=>r.r&&r.r.b===dEnd(d))||fnd.some(fd=>fHit(r,fd))||(focus&&(focus.side==='a'?r.l&&r.l.a===focus.line:r.r&&r.r.b===focus.line)))for(let k=Math.max(0,i-3);k<=Math.min(rows.length-1,i+3);k++)vis[k]=1});
  const span=st.split?4:3,tb=el('table',{class:'d'});let skip=0;
  const flush=()=>{if(skip){tb.append(el('tr',{class:'sep'},el('td',{colspan:span},skip+' unchanged lines')));skip=0}};
  const code=(o,cls,prefix)=>{
   const td=el('td',{class:cls||''});if(prefix)td.append(prefix);
   const line=o&&(o.src==='a'?HA:HB)&&(o.src==='a'?HA:HB)[o.x];
-  if(line)line.forEach(([c,t])=>td.append(c?el('span',{class:c},t):t));else if(o)td.append(o.s);
+  const wr=o&&o.wr&&o.wr.length?o.wr:null;let pos=0;
+  if(line)line.forEach(([c,t])=>{if(wr)td.append(...wdNodes(c,t,pos,wr));else td.append(c?el('span',{class:c},t):t);pos+=t.length});else if(o)td.append(...(wr?wdNodes('',o.s,0,wr):[o.s]));
   return td;
  };
  const newNum=(r)=>{
@@ -43,6 +46,7 @@ function diffView(f,a,b){
    const o=r.l;
    tr=el('tr',{class:o.rf?'rf':o.t==='+'?'add':o.t==='-'?'del':''},el('td',{class:'n'},o.a!=null?String(o.a):''),newNum(r),code(o,'',o.t===' '?'  ':o.t+' '));
   }
+  if(focus&&(focus.side==='a'?r.l&&r.l.a===focus.line:r.r&&r.r.b===focus.line))tr.id='focus-row';
   tb.append(tr);
   const here=[...fnd.filter(fd=>fHit(r,fd)).map(fd=>findingBlock(fd)),...th.filter(t=>numFor(r,t)===endOf(t)).map(t=>commentBlock(t,true)),
    ...mine.filter(d=>r.r&&r.r.b===dEnd(d)).map(d=>draftView(d,false))];

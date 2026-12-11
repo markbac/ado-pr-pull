@@ -7,6 +7,7 @@ function overview(m){
  if(p.reviewers&&p.reviewers.length)m.append(el('p',{},el('b',{},'Reviewers: '),p.reviewers.map(r=>r.n+(r.req?' (required)':'')+': '+r.vote).join(' · ')));
  m.append(el('p',{style:'white-space:pre-wrap'},p.description||'(no description)'));
  reviewPanels(m);
+ checklistPanel(m);
  const files=Object.keys(ch);
  if(D.analysis){
   const it=latestId(),fs=D.analysis.findings.filter(f=>inIter(f,it)),c=k=>fs.filter(f=>f.sev===k).length;
@@ -46,7 +47,7 @@ function draftsView(m){
  if(!drafts.length){m.append(el('p',{class:'mut'},'Nothing drafted yet. Use Reply on a thread, or click a line number on the right-hand side of a diff.'));return}
  drafts.forEach(d=>m.append(draftView(d,true)));
  if(D.live)livePanel(m);
- m.append(el('button',{onclick:exportDrafts},'Export drafts-'+D.pr.id+'.json'),
+ m.append(el('button',{onclick:downloadSummary},'Download review summary (.md)'),el('button',{onclick:exportDrafts},'Export drafts-'+D.pr.id+'.json'),
   el('button',{onclick:()=>{if(confirm('Remove all drafts?')){drafts=[];persist();render()}}},'Clear all'),
   ...(D.live?[]:[el('p',{class:'mut'},'Then run: python pr_pull.py '+D.pr.id+' --post drafts-'+D.pr.id+'.json (it shows everything and asks before posting).')]));
 }

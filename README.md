@@ -60,3 +60,11 @@ a PAT-shaped string, a real server name or a saved settings file ends up in the 
 ## Reformatting
 
 The viewer has an "Ignore reformatting" box (on by default, C-like files). A block of changed lines whose tokens are identical, such as an initialiser split over several lines, is shown grey instead of as a change, and is left out of churn and "changed lines" for analysis. Changed comments and values are never hidden.
+
+## Review checklist, search and summary
+
+- The Overview has a review checklist (editable, with automatic hints), a risky-areas list (security, boot or linker, build or pipeline and config files, plus simple secret-like patterns in added lines), a "still to review" list and a notes box. Ticks and notes stay in your browser, per PR. "Save as my default" reuses your list for other PRs.
+- Each file in the sidebar has a tick box, and a progress bar shows how much is reviewed.
+- "Download summary (.md)" or "Copy summary" produces a markdown review summary: checklist, notes, risky areas, open threads, your drafts, new findings and a per-file table.
+- Search (press `/`) looks through the PR's files (latest, original or both) and through comments and drafts. Plain text or regex. Click a result to jump to the line.
+- "Word highlights" marks the changed words inside a changed line. It can be switched off from the Display bar.
