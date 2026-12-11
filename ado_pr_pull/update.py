@@ -2,7 +2,9 @@
 
 Nothing is changed unless you ask for it with --update, and nothing is stored: git uses your own
 git credentials. A copy installed from a zip (no .git folder) simply skips all of this."""
+import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,3 +53,27 @@ def update():
     if r.returncode != 0:
         return False, text + "\nThe update was not applied. Your local changes, if any, are untouched."
     return True, text
+
+
+OPTIONAL_TOOLS = ("lizard", "flawfinder")
+
+
+def missing_tools():
+    return [t for t in OPTIONAL_TOOLS if importlib.util.find_spec(t) is None]
+
+
+def install_tools():
+    """pip install the optional analysers for the current user. Returns an exit code."""
+    need = missing_tools()
+    if not need:
+        print("lizard and flawfinder are already installed.")
+        return 0
+    print("Installing " + " and ".join(need) + " with pip (current user only) ...")
+    try:
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--quiet", *need], check=False)
+    except OSError as e:
+        print(f"Could not run pip: {e}")
+        return 1
+    if r.returncode:
+        print("The install did not work (offline, blocked by a proxy, or pip is missing). Continuing without them.")
+    return r.returncode

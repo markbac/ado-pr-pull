@@ -69,6 +69,8 @@ def main():
                     help="update this tool with git pull (only if it was installed by cloning)")
     ap.add_argument("--no-update-check", action="store_true",
                     help="do not look for a newer version at start up")
+    ap.add_argument("--install-tools", action="store_true",
+                    help="pip install the optional analysers (lizard, flawfinder) for the current user")
     ap.add_argument("--version", action="version",
                     version=f"ado_pr_pull {__version__} ({__date__})")
     ap.add_argument("--analysis-step", metavar="REGEX",
@@ -92,6 +94,8 @@ def main():
                     help="5.0/5.1 for Server 2019, 6.0 for 2020, 7.0 for 2022+")
     args = ap.parse_args()
 
+    if args.install_tools:
+        raise SystemExit(update.install_tools())
     if args.add_repo:
         add_repo(*args.add_repo)
     if args.list_repos:

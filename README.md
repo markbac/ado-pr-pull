@@ -91,4 +91,6 @@ Alongside the built-in checks, the tool runs these on the latest version of the 
 - `pip install flawfinder` (GPL-2): risky C and C++ calls such as `strcpy` and `sprintf`, with CWE numbers. Level 4 and 5 are High, level 3 is Medium, level 2 is Low.
 - `cppcheck` (GPL-3): as before, if it is on your PATH.
 
+`pr_pull.ps1` installs lizard and flawfinder for the current user the first time it runs (`pip install --user`), and carries on without them if that fails. Set `ADO_PR_PULL_NO_INSTALL=1` to stop it trying. From Python, `python pr_pull.py --install-tools` does the same.
+
 Their findings appear on the Analysis page under their own tool names, with the same Category, Severity and "new in this PR" filters as the pipeline results.

@@ -1,4 +1,6 @@
 # Launcher for ado_pr_pull. Usage: .\pr_pull.ps1 <PR URL or number> [options]
+# On first run it installs the optional analysers (lizard, flawfinder) for the current user.
+# Set ADO_PR_PULL_NO_INSTALL=1 to skip that.
 $ErrorActionPreference = 'Stop'
 $env:PYTHONUTF8 = '1'
 
@@ -6,5 +8,13 @@ $python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $python) { $python = Get-Command py -ErrorAction SilentlyContinue }
 if (-not $python) { Write-Error 'Python 3.9 or later was not found on PATH.'; exit 1 }
 
-& $python.Source (Join-Path $PSScriptRoot 'pr_pull.py') @args
+$script = Join-Path $PSScriptRoot 'pr_pull.py'
+if (-not $env:ADO_PR_PULL_NO_INSTALL) {
+    & $python.Source -c "import importlib.util as u,sys; sys.exit(0 if all(u.find_spec(m) for m in ('lizard','flawfinder')) else 1)"
+    if ($LASTEXITCODE -ne 0) {
+        try { & $python.Source $script --install-tools } catch { Write-Warning "Optional analysers not installed: $_" }
+    }
+}
+
+& $python.Source $script @args
 exit $LASTEXITCODE

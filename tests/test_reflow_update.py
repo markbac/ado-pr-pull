@@ -93,3 +93,26 @@ console.log(JSON.stringify([lineRules('a.c',add).map(s=>s.kind+':'+s.line),lineR
         self.assertEqual(sorted(c), ["alloc:4", "commented:3", "debug:2", "hardcoded:5", "hardcoded:8", "todo:1"])
         self.assertEqual(py, ["debug"])
         self.assertEqual(txt, 0)
+
+
+class InstallTools(unittest.TestCase):
+    def test_nothing_to_do_when_both_are_present(self):
+        import unittest.mock as m
+        with m.patch.object(update, "missing_tools", return_value=[]), m.patch.object(update.subprocess, "run") as run:
+            self.assertEqual(update.install_tools(), 0)
+            run.assert_not_called()
+
+    def test_failure_is_reported_not_raised(self):
+        import unittest.mock as m
+        with m.patch.object(update, "missing_tools", return_value=["lizard"]), \
+                m.patch.object(update.subprocess, "run", return_value=m.Mock(returncode=1)):
+            self.assertEqual(update.install_tools(), 1)
+
+    def test_installs_only_what_is_missing_for_the_user(self):
+        import unittest.mock as m
+        with m.patch.object(update, "missing_tools", return_value=["flawfinder"]), \
+                m.patch.object(update.subprocess, "run", return_value=m.Mock(returncode=0)) as run:
+            update.install_tools()
+            cmd = run.call_args[0][0]
+            self.assertEqual(cmd[-1], "flawfinder")
+            self.assertIn("--user", cmd)
