@@ -1,4 +1,4 @@
-const tbl=(heads,rows)=>el('table',{class:'it'},el('tr',{},heads.map(h=>el('th',{},h))),...rows);
+const tbl=(heads,rows)=>el('table',{class:'it'},el('tr',{},heads.map(h=>Array.isArray(h)?el('th',{title:h[1]},h[0]):el('th',{},h))),...rows);
 const sgn=(a,d)=>'+'+a+' −'+d;
 function overview(m){
  const p=D.pr,S=D.stats||{},ch=S.churn||{},cx=S.complexity||{},git=S.git&&S.git.files||{};
@@ -20,14 +20,14 @@ function overview(m){
   const ids=D.iterations.map(i=>i.id);
   const rows=files.sort((x,y)=>ch[y].rework-ch[x].rework||(ch[y].add+ch[y].del)-(ch[x].add+ch[x].del)).map(f=>{
    const c=ch[f],g=git[f],fi=D.files.findIndex(x=>x.path===f);
-   return el('tr',{},el('td',{},el('a',{href:'#',onclick:e=>{e.preventDefault();st.file=fi;st.from=0;st.to=latestId();render()}},f)),
+   return el('tr',{},el('td',{},fileLink(f,()=>{st.file=fi;st.from=0;st.to=latestId();render()})),
     el('td',{},sgn(c.add,c.del)),
     ...ids.map(i=>{const r=c.iters.find(x=>x.i===i);return el('td',{},r?(r.add||r.del?sgn(r.add,r.del):'-')+(r.ws?' (ws '+r.ws+')':''):'')}),
     el('td',{},String(c.rework)),
     el('td',{},g?String(g.commits):'n/a'),el('td',{},g?String(g.authors):''),el('td',{},g?g.last:''));
   });
   m.append(el('h3',{},'Churn per file'),el('p',{class:'mut'},'Lines added and removed against the previous iteration (iteration 1 is against the original). Rework is the total changed after iteration 1. The last three columns are commits, authors and last change on '+p.target+(S.git?' in the last '+S.git.days+' days':' (not available)')+'.'),
-   tbl(['File','Total',...ids.map(i=>'Iter '+i),'Rework','Commits','Authors','Last'],rows));
+   tbl(['File','Total',...ids.map(i=>'Iter '+i),['Rework','Lines changed again after the iteration that first touched the file'],['Commits','Commits to this file on the target branch'],'Authors','Last'],rows));
  }
  const cf=Object.keys(cx);
  if(cf.length)m.append(el('h3',{},'Complexity (approximate)'),el('p',{class:'mut'},'Cyclomatic complexity estimated from decision points. In brackets is the value in the original, if the function already existed.'),
@@ -47,7 +47,7 @@ function draftsView(m){
  if(!drafts.length){m.append(el('p',{class:'mut'},'Nothing drafted yet. Use Reply on a thread, or click a line number on the right-hand side of a diff.'));return}
  drafts.forEach(d=>m.append(draftView(d,true)));
  if(D.live)livePanel(m);
- m.append(el('button',{onclick:downloadSummary},'Download review summary (.md)'),el('button',{onclick:exportDrafts},'Export drafts-'+D.pr.id+'.json'),
-  el('button',{onclick:()=>{if(confirm('Remove all drafts?')){drafts=[];persist();render()}}},'Clear all'),
+ m.append(el('button',{class:'primary',onclick:downloadSummary},'Download review summary (.md)'),el('button',{onclick:exportDrafts},'Export drafts-'+D.pr.id+'.json'),
+  el('button',{class:'danger',onclick:()=>{if(confirm('Remove all drafts?')){drafts=[];persist();render()}}},'Clear all'),
   ...(D.live?[]:[el('p',{class:'mut'},'Then run: python pr_pull.py '+D.pr.id+' --post drafts-'+D.pr.id+'.json (it shows everything and asks before posting).')]));
 }

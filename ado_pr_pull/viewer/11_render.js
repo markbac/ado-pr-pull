@@ -1,7 +1,7 @@
 /* ---------- render ---------- */
 function render(){
  $('#from').value=st.from;$('#to').value=st.to;$('#split').checked=st.split;$('#full').checked=st.full;$('#ws').checked=st.ws;$('#rf').checked=st.rf;$('#wd').checked=st.wd;if($('#an'))$('#an').value=st.an;if($('#show'))$('#show').value=st.show;if($('#sev'))$('#sev').value=st.anf.sev;if($('#cat'))$('#cat').value=st.anf.cat;
- $('#cmp').style.opacity=st.file>=0?'1':'.45';
+ $('#bar').classList.toggle('idle',st.file<0);$('#cmp').title=st.file<0?'These controls apply when a file is open':'';
  if($('#ansum'))$('#ansum').textContent='Analysis · '+(st.an==='off'?'hidden':({error:'High',warning:'High+medium',all:'All'})[st.anf.sev])+' ▾';
  $('#hd-drafts').textContent='Drafts ('+drafts.length+')';$('#hd-drafts').className=drafts.length?'pri':'';
  const top=$('#top'),nav=$('#files');
@@ -32,7 +32,9 @@ function render(){
  if(st.file===-4){searchView(m);return}
  const f=D.files[st.file],pos=vis.indexOf(st.file);
  const rs=revState(f);
+ const slot=el('div');
  m.append(el('div',{class:'tb'},
+  el('button',{onclick:()=>openFileEditor(f,slot),title:'Comment on the whole file or a line range. You can also click a line number on the right-hand side of the diff.'},'+ Comment'),
   el('button',{onclick:()=>stepFile(-1),title:'Previous file (k)'},'◀ Prev file'),el('button',{onclick:()=>stepFile(1),title:'Next file (j)'},'Next file ▶'),
   el('span',{class:'mut'},pos>=0?(pos+1)+' of '+vis.length:''),
   el('span',{class:'sp'}),
@@ -41,22 +43,24 @@ function render(){
   el('button',{class:st.tab==='hist'?'on':'',onclick:()=>{st.tab='hist';render()}},'History'),
   el('button',{class:rs==='yes'?'on':'',onclick:()=>toggleRev(f),title:'Mark as reviewed (r)'},rs==='yes'?'✔ Reviewed':rs==='stale'?'↻ Changed since reviewed':'Mark reviewed')));
  const [dir,name]=splitPath(f.path);
- m.append(el('h3',{},name,el('span',{class:'mut',style:'font-weight:400'},'  '+dir)),
-  el('div',{class:'mut'},st.tab==='diff'?itLabel(st.from)+' → '+itLabel(st.to):'This PR and the target branch'));
  const sc=D.stats&&D.stats.churn&&D.stats.churn[f.path],sx=D.stats&&D.stats.complexity&&D.stats.complexity[f.path],sg=D.stats&&D.stats.git&&D.stats.git.files[f.path];
- if(sc)m.append(el('div',{class:'mut'},'Churn '+sgn(sc.add,sc.del)+', rework '+sc.rework+(sx?' · '+sx.functions+' functions, max complexity '+sx.maxCc:'')+(sg?' · '+sg.commits+' commits by '+sg.authors+' authors on the target branch in '+D.stats.git.days+' days':'')));
+ const pill=(t,title)=>el('span',{class:'pill',title},t);
+ m.append(el('h3',{style:'margin-top:4px'},name,el('span',{class:'mut',style:'font-weight:400'},'  '+dir)),
+  el('div',{class:'meta'},pill(st.tab==='diff'?itLabel(st.from)+' → '+itLabel(st.to):'This PR and the target branch'),
+   ...(sc?[pill(sgn(sc.add,sc.del)+' lines','Whitespace ignored'),pill('rework '+sc.rework,'Lines changed again after the iteration that first touched the file')]:[]),
+   ...(sx?[pill(sx.functions+' functions, max complexity '+sx.maxCc,'Approximate cyclomatic complexity')]:[]),
+   ...(sg?[pill(sg.commits+' commits by '+sg.authors+' on '+D.stats.git.branch,'In the last '+D.stats.git.days+' days')]:[])));
  if(st.tab==='hist'){historyView(m,f);return}
- const slot=el('div');
- m.append(el('div',{style:'margin:8px 0'},el('button',{onclick:()=>openFileEditor(f,slot)},'+ New comment'),el('span',{class:'mut'},' or click a line number on the right-hand side of the diff')),slot);
+ m.append(slot);
  drafts.filter(d=>d.kind==='new'&&d.path===f.path&&!d.line).forEach(d=>m.append(draftView(d,false)));
  if(f.binary){m.append(el('p',{},'Binary file, no diff shown.'));return}
+ const a=contentAt(f,st.from),b=contentAt(f,st.to);
+ m.append(a===b?el('p',{},'No changes between these versions.'):diffView(f,a,b));
  if(D.analysis){
   const fl=findingsFor(f.path,st.to).filter(sevOk).sort((x,y)=>x.line-y.line),it=anIter(st.to);
   const c=s=>fl.filter(x=>x.sev===s).length;
-  m.append(el('details',{...(fl.length&&fl.length<=20?{open:''}:{})},el('summary',{},el('b',{},'Static analysis: '+fl.length+' finding'+(fl.length===1?'':'s')+' in this file'),el('span',{class:'mut'},fl.length?' ('+c('error')+' high, '+c('warning')+' medium, '+c('note')+' low) · '+(it==null?'':itLabel(it)+' build'):(it==null?' · no build matches this iteration':' · none match the current filters'))),...fl.slice(0,100).map(x=>el('div',{},el('span',{class:'mut'},'line '+x.line),findingBlock(x,true)))));
+  m.append(el('details',{style:'margin-top:14px',...(fl.length&&fl.length<=5?{open:''}:{})},el('summary',{},el('b',{},'Static analysis: '+fl.length+' finding'+(fl.length===1?'':'s')+' in this file'),el('span',{class:'mut'},fl.length?' ('+c('error')+' high, '+c('warning')+' medium, '+c('note')+' low) · '+(it==null?'':itLabel(it)+' build'):(it==null?' · no build matches this iteration':' · none match the current filters'))),...fl.slice(0,100).map(x=>el('div',{},el('span',{class:'mut'},'line '+x.line),findingBlock(x,true)))));
  }
- const a=contentAt(f,st.from),b=contentAt(f,st.to);
- m.append(a===b?el('p',{},'No changes between these versions.'):diffView(f,a,b));
  const fr=document.getElementById('focus-row');if(fr){fr.scrollIntoView({block:'center'});fr.classList.add('rowflash')}
  const ts=threadsFor(f.path);
  m.append(el('h3',{},'Comments on this file ('+ts.length+')'));
@@ -81,13 +85,14 @@ function init(){
   el('span',{class:'sp'}),
   D.analysis?el('details',{class:'menu'},el('summary',{id:'ansum',title:'Where static analysis findings appear, and which'},'Analysis'),
    el('div',{class:'pop'},
-    el('label',{},'Show ',el('select',{id:'an',title:'Where to place findings in the diff'},[['changed','on changed lines'],['all','on all lines'],['off','nowhere']].map(([v,l])=>el('option',{value:v},l)))),
+    el('label',{},'Placement ',el('select',{id:'an',title:'Where to place findings in the diff'},[['changed','on changed lines'],['all','on all lines'],['off','nowhere']].map(([v,l])=>el('option',{value:v},l)))),
     el('label',{},'Severity ',el('select',{id:'sev'},[['error','High'],['warning','High and medium'],['all','All incl. low']].map(([v,l])=>el('option',{value:v},l)))),
     el('label',{},'Category ',el('select',{id:'cat'})),
-    ...(hasStatus()?[el('label',{},'Which ',el('select',{id:'show'},SHOW.map(([v,l])=>el('option',{value:v},l))))]:[]))):
+    ...(hasStatus()?[el('label',{},'Status ',el('select',{id:'show',title:'New in this PR, changed, or already there'},SHOW.map(([v,l])=>el('option',{value:v},l))))]:[]))):
    el('span',{class:'mut',title:'The PAT needs Build (Read), or the PR has no builds'},'No static analysis'));
+ const am=$('#bar details.menu');if(am)$('#hacts').prepend(am);
  $('#hacts').append(...[D.live?el('button',{onclick:refreshNow,title:'Re-read the PR from the server'},'Refresh'):null,
-  el('button',{onclick:()=>$('#help').classList.toggle('on'),title:'Keyboard shortcuts'},'?'),D.live?el('button',{onclick:quit},'Quit server'):null].filter(Boolean));
+  el('button',{onclick:()=>$('#help').classList.toggle('on'),title:'Keyboard shortcuts'},'?'),D.live?el('button',{class:'danger',onclick:quit},'Quit server'):null].filter(Boolean));
  document.addEventListener('click',e=>document.querySelectorAll('details.menu[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')}));
  prepAnalysis();
  fillSelects();

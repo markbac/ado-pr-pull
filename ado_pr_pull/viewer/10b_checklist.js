@@ -57,7 +57,7 @@ function checklistPanel(m){
  chk.items.forEach(it=>{
   const h=autoHint(it.id);
   ul.append(el('li',{},el('label',{},el('input',{type:'checkbox',...(chk.done[it.id]?{checked:''}:{}),onclick:e=>{chk.done[it.id]=e.target.checked;saveChk()}}),' '+it.t),
-   chk.items.length>0?el('button',{title:'Remove this item',style:'margin-left:8px',onclick:()=>{chk.items=chk.items.filter(x=>x!==it);delete chk.done[it.id];saveChk();render()}},'×'):null,
+   chk.items.length>0?el('button',{class:'danger',title:'Remove this item',style:'margin-left:8px;padding:0 7px',onclick:()=>{chk.items=chk.items.filter(x=>x!==it);delete chk.done[it.id];saveChk();render()}},'×'):null,
    h?el('div',{class:'hint'},h):null));
  });
  m.append(ul);
@@ -69,11 +69,11 @@ function checklistPanel(m){
   el('button',{onclick:()=>{chk.items=DEFAULT_ITEMS.map(([id,t])=>({id,t}));saveChk();render()}},'Reset list')));
  const rk=riskyFiles();
  m.append(el('h4',{},'Risky areas'));
- m.append(rk.length?tbl(['File','Why'],rk.map(r=>el('tr',{},el('td',{},el('a',{href:'#',onclick:e=>{e.preventDefault();st.file=D.files.indexOf(r.f);st.tab='diff';st.from=0;st.to=latestId();render()}},r.f.path)),el('td',{},r.why.join(', '))))):el('p',{class:'mut'},'No file names or added lines matched the risk patterns.'));
+ m.append(rk.length?tbl(['File','Why'],rk.map(r=>el('tr',{},el('td',{},fileLink(r.f.path,()=>{st.file=D.files.indexOf(r.f);st.tab='diff';st.from=0;st.to=latestId();render()})),el('td',{},r.why.join(', '))))):el('p',{class:'mut'},'No file names or added lines matched the risk patterns.'));
  m.append(el('h4',{},'Still to review ('+left.length+')'));
- m.append(left.length?el('p',{},left.slice(0,25).map((f,i)=>[i?', ':'',el('a',{href:'#',onclick:e=>{e.preventDefault();st.file=D.files.indexOf(f);st.tab='diff';render()}},splitPath(f.path)[1])]),left.length>25?' and '+(left.length-25)+' more':''):el('p',{},'Every file is ticked as reviewed.'));
+ m.append(left.length?el('p',{},...left.slice(0,25).flatMap((f,i)=>[i?', ':'',el('a',{href:'#',title:f.path,onclick:e=>{e.preventDefault();st.file=D.files.indexOf(f);st.tab='diff';render()}},splitPath(f.path)[1])]),left.length>25?' and '+(left.length-25)+' more':''):el('p',{},'Every file is ticked as reviewed.'));
  const ta=el('textarea',{class:'notes',rows:'4',placeholder:'Your review notes (included in the exported summary)'});ta.value=chk.notes||'';ta.oninput=()=>{chk.notes=ta.value;saveChk()};
- m.append(el('h4',{},'Notes'),ta,el('div',{style:'margin-top:6px'},el('button',{onclick:downloadSummary},'Download summary (.md)'),el('button',{onclick:copySummary},'Copy summary')));
+ m.append(el('h4',{},'Notes'),ta,el('div',{style:'margin-top:6px'},el('button',{class:'primary',onclick:downloadSummary},'Download summary (.md)'),el('button',{onclick:copySummary},'Copy summary')));
 }
 const mdc=s=>String(s==null?'':s).replace(/\|/g,'\\|').replace(/\r?\n/g,' ');
 const clip=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'...':s};

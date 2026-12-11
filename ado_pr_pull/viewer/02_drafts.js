@@ -8,7 +8,7 @@ const STATUS=[['','No status change'],['fixed','Resolved'],['wontFix',"Won't fix
 function editor(o){
  const ta=el('textarea',{rows:'3',placeholder:o.placeholder||'Write a comment'});if(o.value)ta.value=o.value;
  const sel=o.status?el('select',{},STATUS.map(([v,l])=>el('option',{value:v},l))):null;
- const add=el('button',{onclick:()=>{const t=ta.value.trim(),s=sel?sel.value:'';if(!t&&!s)return;o.onAdd(t,s)}},'Add to drafts');
+ const add=el('button',{class:'primary',onclick:()=>{const t=ta.value.trim(),s=sel?sel.value:'';if(!t&&!s)return;o.onAdd(t,s)}},'Add to drafts');
  return el('div',{class:'ed'},ta,el('div',{},sel?['Status: ',sel,' ']:null,add));
 }
 function draftView(d,editable){
@@ -17,7 +17,7 @@ function draftView(d,editable){
  let body;
  if(editable){body=el('textarea',{rows:'3',style:'width:100%'});body.value=d.text;body.oninput=()=>{d.text=body.value;persist()}}
  else body=el('div',{class:'ct'},d.text);
- return el('div',{class:'draft'},el('div',{class:'th mut'},head),body,d.error?el('div',{class:'fail'},'Failed: '+d.error):null,el('button',{onclick:()=>rmDraft(d)},'Remove'));
+ return el('div',{class:'draft'},el('div',{class:'th mut'},head),body,d.error?el('div',{class:'fail'},'Failed: '+d.error):null,el('button',{class:'danger',onclick:()=>rmDraft(d)},'Remove'));
 }
 function exportDrafts(){
  const blob=new Blob([JSON.stringify({version:1,pr:D.pr.id,repo:D.pr.repo,drafts},null,2)],{type:'application/json'});

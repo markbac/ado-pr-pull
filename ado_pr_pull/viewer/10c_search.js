@@ -50,15 +50,15 @@ function searchView(m){
   let cur=null;
   r.out.forEach(h=>{
    const key=h.f?h.f.path:h.t?h.t.path:'Drafts';
-   if(key!==cur){cur=key;res.append(el('h4',{},key))}
-   if(h.kind==='code')res.append(el('div',{class:'hit',onclick:()=>openHit(h)},el('span',{class:'mut'},(h.side==='a'?'original ':'')+'line '+h.line+'  '),el('code',{},...markIn(h.text.trim().slice(0,300),r.re))));
+   if(key!==cur){cur=key;res.append(el('h4',{class:'fh'},key))}
+   if(h.kind==='code')res.append(el('div',{class:'hit',onclick:()=>openHit(h)},el('span',{class:'mut ln'},(h.side==='a'?'orig ':'')+'line '+h.line),el('code',{},...markIn(h.text.trim().slice(0,300),r.re))));
    else if(h.kind==='thread')res.append(el('div',{class:'hit',onclick:()=>openHit(h)},el('span',{class:'mut'},'#'+h.t.id+' '+h.c.a+'  '),...markIn(clip(h.c.t,300),r.re)));
    else res.append(el('div',{class:'hit',onclick:()=>openHit(h)},el('span',{class:'mut'},'draft  '),...markIn(clip(h.d.text,300),r.re)));
   });
   if(!r.out.length)res.append(el('p',{},'Nothing found.'));
  };
  q.onkeydown=e=>{if(e.key==='Enter')run()};sc.onchange=run;cs.onchange=run;re.onchange=run;
- m.append(el('h2',{},'Search'),el('div',{},q,' ',sc,' ',el('label',{},cs,' Match case'),' ',el('label',{},re,' Pattern (regex)'),' ',el('button',{onclick:run},'Search')),
+ m.append(el('h2',{},'Search'),el('div',{},q,' ',sc,' ',el('label',{},cs,' Match case'),' ',el('label',{},re,' Pattern (regex)'),' ',el('button',{class:'primary',onclick:run},'Search')),
   el('p',{class:'mut'},'Searches the files of this PR, not the whole repository. Click a result to open it.'),res);
  if(SQ.q)run();
 }

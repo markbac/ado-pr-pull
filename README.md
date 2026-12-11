@@ -68,3 +68,7 @@ The viewer has an "Ignore reformatting" box (on by default, C-like files). A blo
 - "Download summary (.md)" or "Copy summary" produces a markdown review summary: checklist, notes, risky areas, open threads, your drafts, new findings and a per-file table.
 - Search (press `/`) looks through the PR's files (latest, original or both) and through comments and drafts. Plain text or regex. Click a result to jump to the line.
 - "Word highlights" marks the changed words inside a changed line. It can be switched off from the Display bar.
+
+## Look and feel
+
+The viewer follows your system's light or dark setting. Text meets WCAG AA contrast (checked in both modes), severity is shown by a labelled badge as well as colour, and added or removed lines carry a coloured edge as well as a tint. The Compare and Display controls dim when no file is open because they only apply to a file's diff.

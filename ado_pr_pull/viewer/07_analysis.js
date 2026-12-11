@@ -30,7 +30,7 @@ function commentOnFinding(fd,slot){
 function findingBlock(fd,withGoto){
  const slot=el('div');
  return el('div',{class:'finding '+fd.sev,...(withGoto?{}:{id:'fd-'+fd.id})},
-  el('b',{},fd.sev.toUpperCase()),fd.status?el('span',{class:'mut'},' ('+fd.status+') '):null,' ',fd.rule?el('code',{},fd.rule):null,' ',fd.msg,
+  sevBadge(fd.sev),fd.status?el('span',{class:'mut'},' ('+fd.status+') '):null,' ',fd.rule?el('code',{},fd.rule):null,' ',fd.msg,
   el('div',{class:'mut'},(fd.tool?fd.tool+' · ':'')+fd.src+' · '+(fd.local?'local check':'build '+fd.build)+' · '+itLabel(fd.iter)),
   withGoto&&fd.path?el('button',{onclick:()=>goToFinding(fd)},'Go to code'):null,
   fd.path&&fd.line?el('button',{onclick:()=>commentOnFinding(fd,slot)},'Comment'):null,slot);
@@ -53,9 +53,9 @@ function analysisView(m){
  const sel=(opts,val,fn)=>{const s=el('select',{},opts.map(([v,l])=>el('option',{value:String(v)},l)));s.value=String(val);s.onchange=()=>{fn(s.value);refill()};return s};
  const chk=(label,val,fn)=>{const c=el('input',{type:'checkbox'});c.checked=val;c.onchange=()=>{fn(c.checked);refill()};return el('label',{},c,' '+label)};
  text.oninput=()=>{st.anf.text=text.value;refill()};
- m.append(el('div',{class:'ed'},'Iteration ',sel(iters.map(i=>[i,itLabel(i)]),st.anf.iter,v=>{st.anf.iter=+v}),' ',
-  text,' ',
-  chk('Only lines changed by this PR',st.anf.changed,v=>{st.anf.changed=v}),' ',
+ m.append(el('div',{class:'filters'},el('label',{},'Iteration ',sel(iters.map(i=>[i,itLabel(i)]),st.anf.iter,v=>{st.anf.iter=+v})),
+  text,
+  chk('Only lines changed by this PR',st.anf.changed,v=>{st.anf.changed=v}),
   chk('Only files in this PR',st.anf.inPr,v=>{st.anf.inPr=v})),sum,list);
  function refill(){
   list.replaceChildren();
@@ -70,7 +70,7 @@ function analysisView(m){
   if(fs.length>CAP)list.append(el('p',{class:'mut'},'Showing the first '+CAP+'. Narrow the filters to see the rest.'));
   fs.length=Math.min(fs.length,CAP);
   for(const f of fs){const k=f.path||f.raw||'(no file)';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(f)}
-  for(const[k,g]of groups)list.append(el('h4',{},k+(g[0].path?'':' (not in this PR)')),...g.map(f=>el('div',{},el('span',{class:'mut'},f.line?'line '+f.line:''),findingBlock(f,true))));
+  for(const[k,g]of groups)list.append(el('h4',{class:'fh'},k+(g[0].path?'':' (not in this PR)')),...g.map(f=>el('div',{},el('span',{class:'mut'},f.line?'line '+f.line:''),findingBlock(f,true))));
   if(!fs.length)list.append(el('p',{class:'mut'},'Nothing matches these filters.'));
  }
  refill();

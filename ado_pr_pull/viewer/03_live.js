@@ -44,12 +44,12 @@ function livePanel(m){
    el('button',{onclick:async()=>{try{await call('/api/token',{token:tok.value,remember:rem.checked});D.live.hasWriteToken=true;flash('Token accepted.');render()}catch(e){flash(e.message,true)}}},'Use token')));
   return;
  }
- m.append(el('button',{onclick:()=>confirmPost(m)},'Review and post '+drafts.length+' to #'+D.pr.id),el('button',{onclick:()=>{D.live.hasWriteToken=false;render()}},'Use a different token'));
+ m.append(el('button',{class:'primary',onclick:()=>confirmPost(m)},'Review and post '+drafts.length+' to #'+D.pr.id),el('button',{onclick:()=>{D.live.hasWriteToken=false;render()}},'Use a different token'));
 }
 function confirmPost(m){
  const box=el('div',{class:'draft'},el('b',{},'About to post to #'+D.pr.id+' ('+D.pr.repo+') as the owner of the write token:'),
   el('ol',{},drafts.map(d=>el('li',{},describe(d),d.text?el('div',{class:'ct'},d.text):null))),
-  el('button',{onclick:doPost},'Post now'),el('button',{onclick:render},'Cancel'));
+  el('button',{class:'primary',onclick:doPost},'Post now'),el('button',{onclick:render},'Cancel'));
  m.append(box);box.scrollIntoView();
 }
 async function doPost(){

@@ -6,6 +6,7 @@ const lastChange=f=>f.versions.reduce((a,v)=>Math.max(a,v.i),0);
 const revState=f=>rev[f.path]==null?'no':rev[f.path]>=lastChange(f)?'yes':'stale';
 function toggleRev(f){if(revState(f)==='yes')delete rev[f.path];else rev[f.path]=lastChange(f);saveRev();render()}
 const splitPath=p=>{const i=p.lastIndexOf('/');return[p.slice(0,i+1),p.slice(i+1)]};
+const fileLink=(path,go)=>{const[d,n]=splitPath(path);return el('a',{href:'#',class:'fl',title:path,onclick:e=>{e.preventDefault();go()}},el('span',{class:'dir'},d),el('b',{},n))};
 const visibleFiles=()=>D.files.map((f,i)=>i).filter(i=>{const f=D.files[i];return(!st.q||f.path.toLowerCase().includes(st.q))&&!(st.hideRev&&revState(f)==='yes'&&i!==st.file)});
 function stepFile(d){
  const v=visibleFiles();if(!v.length)return;
@@ -62,12 +63,12 @@ function reviewPanels(m){
  const size=lines<=100?'Small':lines<=400?'Medium':lines<=1000?'Large':'Very large';
  const act=D.threads.filter(t=>t.status==='active').length;
  const fs=D.analysis?D.analysis.findings.filter(f=>inIter(f,latestId())):[];
- const card=(n,l)=>el('div',{class:'card'},el('b',{},String(n)),l);
+ const card=(n,l,cls)=>el('div',{class:'card'+(cls?' '+cls:'')},el('b',{},String(n)),l);
  m.append(el('h3',{},'At a glance'),el('div',{class:'cards'},
   card(files.length,'files changed'),card(sgn(tot.a,tot.d),'lines, whitespace ignored'),card(size,'PR size'),
-  card(D.iterations.length,'iterations'),card(act+'/'+D.threads.length,'active / all threads'),
-  D.analysis?card(fs.filter(f=>f.status==='new').length+(fs.some(f=>!f.status)?'+':''),'new findings'):null,
-  card(rv+'/'+files.length,'files reviewed')));
+  card(D.iterations.length,'iterations'),card(act+'/'+D.threads.length,'active / all threads',act?'warn':null),
+  D.analysis?card(fs.filter(f=>f.status==='new').length+(fs.some(f=>!f.status)?'+':''),'new findings',fs.some(f=>f.status==='new'&&f.sev==='error')?'bad':fs.some(f=>f.status==='new')?'warn':null):null,
+  card(rv+'/'+files.length,'files reviewed',rv===files.length&&files.length?'good':null)));
  // file types
  const ext=new Map();files.forEach(f=>{const e=(f.path.match(/\.[^./]+$/)||['(none)'])[0].toLowerCase();const c=ch[f.path]||{add:0,del:0};const o=ext.get(e)||{n:0,a:0,d:0};o.n++;o.a+=c.add;o.d+=c.del;ext.set(e,o)});
  const tests=files.filter(f=>/(^|[\/_.-])(tests?|unittests?|spec)([\/_.-]|$)/i.test(f.path)).length;
@@ -102,6 +103,6 @@ function reviewPanels(m){
   if(g&&g.commits>=10){why.push('busy file ('+g.commits+' commits)');score+=g.commits/3}
   return{f,why,score}}).filter(r=>r.why.length).sort((a,b)=>b.score-a.score).slice(0,10);
  if(rows.length)m.append(el('h3',{},'Where to look first'),el('p',{class:'mut'},'A rough ranking from new findings, high severity, active threads, rework, size, complexity and how busy the file is on the target branch.'),
-  tbl(['File','Why'],rows.map(r=>el('tr',{},el('td',{},el('a',{href:'#',onclick:e=>{e.preventDefault();st.file=D.files.indexOf(r.f);st.tab='diff';st.from=0;st.to=latestId();render()}},r.f.path)),el('td',{},r.why.join(', '))))));
+  tbl(['File','Why'],rows.map(r=>el('tr',{},el('td',{},fileLink(r.f.path,()=>{st.file=D.files.indexOf(r.f);st.tab='diff';st.from=0;st.to=latestId();render()})),el('td',{},r.why.join(', '))))));
 }
 

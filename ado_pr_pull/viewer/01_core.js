@@ -1,6 +1,8 @@
 let D=JSON.parse(document.getElementById('data').textContent);
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==='onclick')e.onclick=v;else if(k==='oninput')e.oninput=v;else if(k==='class')e.className=v;else e.setAttribute(k,v)}for(const c of kids.flat())if(c!=null)e.append(c);return e};
 const $=s=>document.querySelector(s);
+const SEVL={error:'High',warning:'Medium',note:'Low'};
+const sevBadge=s=>el('span',{class:'sevb '+s},SEVL[s]||s);
 const latestId=()=>D.iterations.length?D.iterations[D.iterations.length-1].id:0;
 const st={file:-1,from:0,to:latestId(),split:true,full:false,ws:true,rf:true,wd:true,tab:'diff',q:'',hideRev:false,an:'changed',show:'all',anf:{cat:'all',sev:'warning',text:'',inPr:true,changed:true,iter:null}}; // file: -1 overview, -2 drafts, -3 analysis
 const itLabel=i=>i===0?'Original (base)':'Iteration '+i;
