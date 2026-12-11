@@ -144,7 +144,9 @@ class MockAdo:
                     key = (int(m.group(1)), q.get("$compareTo", [None])[0])
                     return self.reply(body={"changeEntries": [
                         {"item": {"path": p}, "changeType": t, "changeTrackingId": i}
-                        for p, t, i in CHANGES[key]], "nextSkip": 0})
+                        for p, t, i in CHANGES[key]] + [
+                        {"item": {"gitObjectType": "commit", "objectId": "b" * 40}, "changeType": "edit"}],  # a submodule: no path
+                        "nextSkip": 0})
                 if ep == "pullRequests/5/threads":
                     return self.reply(body={"value": mock.threads})
                 if ep == "items":

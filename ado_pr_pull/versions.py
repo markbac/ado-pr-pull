@@ -57,7 +57,10 @@ def save_versions(api, pr_id, iterations, out):
     per_iter = []
     for i, it in track(list(enumerate(iterations)), "Listing changes"):
         entries = changed_files(api, pr_id, it["id"], iterations[i - 1]["id"] if i else None)
-        per_iter.append([c for c in entries if c.get("item") and not c["item"].get("isFolder")])
+        kept = [c for c in entries if c.get("item") and not c["item"].get("isFolder") and c["item"].get("path")]
+        if len(kept) < len([c for c in entries if c.get("item") and not c["item"].get("isFolder")]):
+            print("  note: skipped change entries that have no file path (for example a submodule)")
+        per_iter.append(kept)
 
     original = {}
     for entries in per_iter:

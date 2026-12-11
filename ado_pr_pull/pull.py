@@ -33,7 +33,7 @@ def pull(api, pr_id, out, versions, analysis=None):
     iterations = api.json(f"pullRequests/{pr_id}/iterations")["value"]
     commit = pr["lastMergeSourceCommit"]["commitId"]
     entries = [c for c in changed_files(api, pr_id, iterations[-1]["id"])
-               if c.get("item") and not c["item"].get("isFolder")]
+               if c.get("item") and not c["item"].get("isFolder") and c["item"].get("path")]
     threads = api.json(f"pullRequests/{pr_id}/threads")["value"]
 
     saved = 0
